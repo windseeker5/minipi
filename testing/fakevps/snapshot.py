@@ -44,6 +44,7 @@ for c in sorted(os.listdir(deployed)) if os.path.isdir(deployed) else []:
     add_tree(f"customer/{c}/uploads", f"{d}/app/static/uploads")
     add_file(f"customer/{c}/env", f"{d}/app/.env")
     add_file(f"customer/{c}/compose", f"{d}/docker-compose.yml")
+    add_file(f"customer/{c}/watermark", f"{d}/app/instance/code_watermarks.json")
     db = f"{d}/app/instance/minipass.db"
     if os.path.exists(db):
         out[f"customer/{c}/db-owner"] = str(os.stat(db).st_uid)
@@ -84,12 +85,20 @@ for root, _dirs, files in os.walk(cfg) if os.path.isdir(cfg) else []:
 add_db("website/customers", f"{BASE}/MinipassWebSite/customers.db")
 add_db("website/monitoring", f"{BASE}/email_monitoring/monitoring.db")
 add_file("website/env", f"{BASE}/MinipassWebSite/.env")
+add_tree("website/secrets", f"{BASE}/MinipassWebSite/secrets")
+add_tree("website/reports", f"{BASE}/email_monitoring/reports")
+add_tree("website/dmarc_reports", f"{BASE}/email_monitoring/dmarc_reports")
 
 for f in (".env", "mailserver.env", "docker-compose.yml"):
     add_file(f"server/{f}", f"{BASE}/{f}")
 for d in ("nginx", "vhost.d", "certs", "acme"):
     add_tree(f"server/{d}", f"{BASE}/{d}")
 add_file("server/mailpass", "/home/kdresdell/.mailpass")
+add_file("server/home-env", "/home/kdresdell/.env")
+for name in sorted(os.listdir(f"{BASE}/tools")) if os.path.isdir(f"{BASE}/tools") else []:
+    if name.endswith("-nm.conf"):
+        add_file(f"server/tools/{name}", f"{BASE}/tools/{name}")
+out["server/logs-folder"] = str(os.path.isdir("/home/kdresdell/logs"))
 add_file("server/service", "/etc/systemd/system/minipass-web.service")
 cron = subprocess.run(["crontab", "-u", "kdresdell", "-l"], capture_output=True)
 if cron.returncode == 0:

@@ -8,8 +8,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       rsync sqlite3 git python3 python3-venv openssl \
     && rm -rf /var/lib/apt/lists/*
 
-# docker-compose as its own command, like on the real server.
-RUN ln -s /usr/libexec/docker/cli-plugins/docker-compose /usr/local/bin/docker-compose
+# docker-compose as its own command, the same version as on the real server.
+RUN curl -fsSL -o /usr/local/bin/docker-compose https://github.com/docker/compose/releases/download/v2.24.5/docker-compose-linux-x86_64 \
+    && chmod 755 /usr/local/bin/docker-compose
 
 # Services a container has no use for, and that shouldn't poke at the laptop's hardware.
 RUN systemctl mask getty@tty1.service console-getty.service systemd-udevd.service \

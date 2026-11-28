@@ -30,6 +30,15 @@ pub const SERVER_FILES: &[(&str, &str)] = &[
     ("MinipassWebSite/.env", "website/.env"),
 ];
 
+/// Also copied when they're on the server: not every server has them, and that's no failure.
+pub const OPTIONAL_FILES: &[(&str, &str)] = &[
+    ("~/.env", "server/home.env"),
+    ("tools/*-nm.conf", "server/tools/"),
+    ("MinipassWebSite/secrets/", "website/secrets/"),
+    ("email_monitoring/reports/", "website/reports/"),
+    ("email_monitoring/dmarc_reports/", "website/dmarc_reports/"),
+];
+
 /// What the backup reports while it works: printed by `mptool run`, drawn by the menu.
 pub enum Event {
     Log(String),
@@ -161,6 +170,11 @@ pub fn run(cfg: &Config, on: &dyn Fn(Event)) -> Result<Status> {
             )?;
             remote.pull(&format!("deployed/{c}/docker-compose.yml"), &dir.join("docker-compose.yml"), None)?;
             remote.pull(&format!("deployed/{c}/app/.env"), &dir.join(".env"), None)?;
+            // Stops reference codes being issued twice after a restore. New customers may not have one yet.
+            let watermark = format!("deployed/{c}/app/instance/code_watermarks.json");
+            if remote.exists(&watermark)? {
+                remote.pull(&watermark, &dir.join("code_watermarks.json"), None)?;
+            }
             // The app code is on GitHub (dpm); note which version this customer runs.
             let code = remote.run(&format!(
                 "cd {}/deployed/{c}/app && git rev-parse HEAD && cat version.txt 2>/dev/null; true",
@@ -175,6 +189,12 @@ pub fn run(cfg: &Config, on: &dyn Fn(Event)) -> Result<Status> {
         for (src, dest) in SERVER_FILES {
             let link = prev.as_ref().map(|p| p.join(dest));
             remote.pull(src, &work.join(dest), link.as_deref())?;
+        }
+        for (src, dest) in OPTIONAL_FILES {
+            if remote.exists(src)? {
+                let link = prev.as_ref().map(|p| p.join(dest));
+                remote.pull(src, &work.join(dest), link.as_deref())?;
+            }
         }
         std::fs::write(work.join("server/crontab.txt"), remote.run("crontab -l")?)?;
         std::fs::write(work.join("server/images.txt"), remote.run(IMAGES)?)?;

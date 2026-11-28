@@ -247,6 +247,29 @@ def t01():
     t.finish()
 
 
+def watermark(c):
+    return me(f"cat deployed/{c}/app/instance/code_watermarks.json").stdout.strip()
+
+
+def sequence(c):
+    return me(f"""sqlite3 deployed/{c}/app/instance/minipass.db "SELECT seq FROM sqlite_sequence WHERE name='signup'" """).stdout.strip()
+
+
+def t01b():
+    # Codes issued since the backup must never be issued again: a newer watermark survives the restore.
+    t = Test("t01b-watermark")
+    t.start()
+    check(sequence("kdc") == "41", "the test isn't fair: the app didn't apply the watermark at start")
+    me("""echo '{"signup": 99}' > deployed/kdc/app/instance/code_watermarks.json""")
+    break_kdc()
+    t.tool("restore", "customer", "kdc", "--confirm", "kdc")
+    check(login_page("kdc"), "kdc's login page doesn't work")
+    check('"signup": 99' in watermark("kdc"), f"the watermark went backwards: {watermark('kdc')}")
+    check(sequence("kdc") == "99", f"the app can reissue codes: the sequence is {sequence('kdc')}")
+    check(me("sqlite3 deployed/kdc/app/instance/minipass.db 'SELECT count(*) FROM user'").stdout.strip() == "2", "the users aren't back")
+    t.finish(others=("customer/kdc/db", "customer/kdc/watermark"))
+
+
 def t02():
     t = Test("t02-customer-folder")
     t.start()
@@ -256,6 +279,9 @@ def t02():
     commit = (t.night_dir / "customers/kdc/code-version.txt").read_text().split()[0]
     check(me("git -C deployed/kdc/app rev-parse HEAD").stdout.strip() == commit, "not the code version from the backup")
     check(me("stat -c %u deployed/kdc/app/instance/minipass.db").stdout.strip() == "1000", "wrong owner")
+    # A lost watermark comes back from the backup, and the app applies it.
+    check('"signup": 41' in watermark("kdc"), f"the watermark isn't back: {watermark('kdc')}")
+    check(sequence("kdc") == "41", f"the app can reissue codes: the sequence is {sequence('kdc')}")
     t.finish()
 
 
@@ -302,15 +328,18 @@ def t04():
     same_under(broken, snap(), "mail/msg")
     t.tool("restore", "mail", "messages", "--confirm", "RESTORE")
 
-    me("""sqlite3 MinipassWebSite/customers.db "DELETE FROM customers WHERE subdomain='testb';"; echo '# changed' >> MinipassWebSite/.env""")
+    me("""sqlite3 MinipassWebSite/customers.db "DELETE FROM customers WHERE subdomain='testb';"; echo '# changed' >> MinipassWebSite/.env; rm MinipassWebSite/secrets/ga4-service.json; echo new > email_monitoring/reports/new.txt""")
     broken = snap()
     t.tool("restore", "website", "--confirm", "RESTORE")
-    same_under(t.before, snap(), "website")
+    after = snap()
+    check(after.get("website/reports/new.txt") == broken["website/reports/new.txt"], "a report made since the backup is gone")
+    only_under(t.before, after, ("mailstate/", "website/reports/new.txt"))
     t.tool("restore", "undo", "--confirm", "RESTORE")
     same_under(broken, snap(), "website")
     t.tool("restore", "website", "--confirm", "RESTORE")
+    me("rm email_monitoring/reports/new.txt")
 
-    me("echo '# changed' >> nginx/controller-proxy.conf; rm vhost.d/kdc.minipass.me_location; echo '# changed' >> .env; crontab -r")
+    me("echo '# changed' >> nginx/controller-proxy.conf; rm vhost.d/kdc.minipass.me_location; echo '# changed' >> .env; crontab -r; echo '# changed' >> ~/.env; rm tools/kdc-nm.conf; echo new > tools/other-nm.conf")
     broken = snap()
     t.tool("restore", "server", "--confirm", "RESTORE")
     same_under(t.before, snap(), "server")
@@ -479,7 +508,7 @@ def t10():
 def t11():
     t = Test("t11-website")
     t.start()
-    me("rm MinipassWebSite/customers.db; echo 'SECRET_KEY_IS_GONE=1' > MinipassWebSite/.env")
+    me("rm MinipassWebSite/customers.db; echo 'SECRET_KEY_IS_GONE=1' > MinipassWebSite/.env; rm -rf MinipassWebSite/secrets email_monitoring/reports email_monitoring/dmarc_reports")
     root("systemctl restart minipass-web")
     t.tool("restore", "website", "--confirm", "RESTORE")
     check(website_up(), "the website's page doesn't work")
@@ -489,17 +518,20 @@ def t11():
 
 
 def t11b_sudo():
-    # Without sudo it must say so clearly, and change nothing.
+    # Without sudo it must say so clearly, and change nothing. The second rule is the real server's:
+    # sudo is allowed but wants a password, which `sudo -n -l <command>` doesn't show.
     t = Test("t11b-no-sudo")
     t.start()
     root("mv /etc/sudoers.d/fakevps /root/fakevps-sudoers")
     try:
         me("echo '# changed' >> MinipassWebSite/.env")
         changed = snap()
-        r = t.tool("restore", "website", "--confirm", "RESTORE", ok=False)
-        check("sudo isn't allowed" in r.text, r.text[-500:])
-        same_under(changed, snap(), "website")
-        check(not undo_folders(), "something was left on the server")
+        for rules in ("", "kdresdell ALL=(ALL:ALL) ALL\nkdresdell ALL=(root) NOPASSWD: /usr/bin/rsync\n"):
+            root(f"printf '{rules}' > /etc/sudoers.d/fakevps; chmod 440 /etc/sudoers.d/fakevps")
+            r = t.tool("restore", "website", "--confirm", "RESTORE", ok=False)
+            check("sudo needs a password" in r.text and "NOPASSWD: /usr/bin/systemctl restart minipass-web" in r.text, r.text[-500:])
+            same_under(changed, snap(), "website")
+            check(not undo_folders(), "something was left on the server")
     finally:
         root("mv /root/fakevps-sudoers /etc/sudoers.d/fakevps")
 
@@ -507,7 +539,7 @@ def t11b_sudo():
 def t12():
     t = Test("t12-server")
     t.start()
-    root(f"cd {BASE} && rm -rf nginx vhost.d certs acme docker-compose.yml .env mailserver.env; rm -f /home/kdresdell/.mailpass; crontab -u kdresdell -r; echo '# changed' >> /etc/systemd/system/minipass-web.service")
+    root(f"cd {BASE} && rm -rf nginx vhost.d certs acme docker-compose.yml .env mailserver.env tools; rm -rf /home/kdresdell/.mailpass /home/kdresdell/.env /home/kdresdell/logs; crontab -u kdresdell -r; echo '# changed' >> /etc/systemd/system/minipass-web.service")
     # With its settings gone the proxy can't come back up: Docker refuses to restart it, and the sites are down.
     root("docker restart nginx-proxy flask-controller-proxy", ok=False)
     check(not page("kdc.minipass.me"), "the test isn't fair: the site still answers")
@@ -528,7 +560,7 @@ def t12():
 def blank_server():
     root(f"""systemctl stop minipass-web; docker ps -aq | xargs -r docker rm -f; docker network rm minipass_env_proxy; docker volume rm minipass_env_nginx-cache
              docker rmi kdc-flask-app testb-flask-app
-             rm -rf {BASE} /home/kdresdell/.mailpass /home/kdresdell/mptool-undo /etc/systemd/system/minipass-web.service
+             rm -rf {BASE} /home/kdresdell/.mailpass /home/kdresdell/.env /home/kdresdell/logs /home/kdresdell/mptool-undo /etc/systemd/system/minipass-web.service
              systemctl daemon-reload; crontab -u kdresdell -r; true""")
 
 
@@ -896,7 +928,7 @@ def t18():
     t.finish(others=("mailstate/",))
 
 
-ALL = {"1": t01, "2": t02, "3": t03, "4": t04, "5": t05, "6": t06, "7": t07, "8": t08, "9": t09, "10": t10, "11": t11, "11b": t11b_sudo,
+ALL = {"1": t01, "1b": t01b, "2": t02, "3": t03, "4": t04, "5": t05, "6": t06, "7": t07, "8": t08, "9": t09, "10": t10, "11": t11, "11b": t11b_sudo,
        "12": t12, "13": t13, "13b": t13b_not_blank, "14": t14, "15": t15, "16": t16, "17": t17, "18": t18}
 
 

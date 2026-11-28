@@ -33,7 +33,7 @@ for d in "$BASE"/deployed/*/ "$BASE"/; do
     [ -f "$d/docker-compose.yml" ] && (cd "$d" && docker-compose down -v --remove-orphans >/dev/null 2>&1 || true)
 done
 systemctl stop minipass-web 2>/dev/null || true
-rm -rf "$BASE" /home/kdresdell/mptool-undo /home/kdresdell/.mailpass /etc/systemd/system/minipass-web.service
+rm -rf "$BASE" /home/kdresdell/mptool-undo /home/kdresdell/.mailpass /home/kdresdell/.env /home/kdresdell/logs /etc/systemd/system/minipass-web.service
 
 log "server files"
 as_me git clone -q -b main /srv/git/minipass_env.git "$BASE"
@@ -48,20 +48,20 @@ INTERNAL_API_SECRET=$INTERNAL_SECRET
 EOT
 as_me tee mailserver.env >/dev/null <<EOT
 OVERRIDE_HOSTNAME=mail.minipass.me
-SSL_TYPE=letsencrypt
-ENABLE_OPENDKIM=1
-ENABLE_OPENDMARC=0
-ENABLE_POLICYD_SPF=0
-ENABLE_AMAVIS=0
-ENABLE_SPAMASSASSIN=0
-ENABLE_CLAMAV=0
-ENABLE_FAIL2BAN=0
-ENABLE_POSTGREY=0
+SSL_TYPE=manual
+SSL_CERT_PATH=/etc/letsencrypt/live/mail.minipass.me/fullchain.pem
+SSL_KEY_PATH=/etc/letsencrypt/live/mail.minipass.me/key.pem
+ENABLE_SIEVE=1
 ENABLE_MANAGESIEVE=1
-ENABLE_QUOTAS=0
-ENABLE_RSPAMD=0
+ENABLE_FAIL2BAN=1
+ENABLE_CLAMAV=0
+ENABLE_SPAMASSASSIN=1
+ENABLE_POSTGREY=0
+ENABLE_SASLAUTHD=0
+ENABLE_DKIM=1
+ENABLE_SRS=1
 ONE_DIR=1
-PERMIT_DOCKER=connected-networks
+PERMIT_DOCKER=172.16.0.0/12,172.17.0.0/16,172.18.0.0/16
 POSTFIX_INET_PROTOCOLS=ipv4
 DOVECOT_INET_PROTOCOLS=ipv4
 EOT
@@ -72,6 +72,12 @@ as_me tee /tmp/crontab.fake >/dev/null <<EOT
 17 4 * * * true
 EOT
 as_me crontab /tmp/crontab.fake; rm -f /tmp/crontab.fake
+
+# The small files outside the main folders that the real server also has.
+as_me mkdir -p /home/kdresdell/logs tools
+openssl rand -hex 20 | as_me tee /home/kdresdell/.env >/dev/null
+chmod 600 /home/kdresdell/.env
+for c in kdc testb; do echo "fake VPN settings for $c" | as_me tee "tools/$c-nm.conf" >/dev/null; done
 
 for c in kdc testb; do
     as_me tee "vhost.d/$c.minipass.me_location" >/dev/null <<EOT
@@ -90,8 +96,18 @@ for h in $hosts; do
     as_me ln -s "./$h/key.pem" "certs/$h.key"
 done
 
+log "images: the same versions as the real server"
+pin() { # tag digest
+    if [ -n "${USE_LATEST_MAIL:-}" ] && [ "$1" = "$DMS" ]; then docker pull -q "$1" >/dev/null; return; fi
+    docker pull -q "${1%:*}@$2" >/dev/null
+    docker tag "${1%:*}@$2" "$1"
+}
+pin "$DMS" sha256:af51b15dd3fc72153c0e90eb7692bb5e3a463212d87959a80fa7aa89b617d44a
+pin jwilder/nginx-proxy:alpine sha256:71730d8ef17f77e9fe3b8699f531ce82779744f649e8e6382d05e0f9a659d0f8
+pin nginx:alpine sha256:42a516af16b852e33b7682d5ef8acbd5d13fe08fecadc7ed98605ba5e3b26ab8
+pin nginxproxy/acme-companion:latest sha256:10fa5ddd3e2046906b2b69dade7231ea99575d7a1296fc6e490fe43c3d9a7cc1
+
 log "mail settings"
-docker image inspect "$DMS" >/dev/null 2>&1 || docker pull -q "$DMS" >/dev/null
 hash_pw() { docker run --rm --entrypoint doveadm "$DMS" pw -s SHA512-CRYPT -p "$1"; }
 : > /tmp/accounts.fake
 for who in alice bob kdc_app testb_app; do
@@ -178,6 +194,10 @@ for name in ("kdc", "testb"):
               (f"{name}@example.invalid", name, name, "basic", "fake", 8889))
 c.commit()
 EOT
+as_me mkdir -p secrets "$BASE/email_monitoring/reports" "$BASE/email_monitoring/dmarc_reports"
+echo "{\"fake\": \"$(openssl rand -hex 8)\"}" | as_me tee secrets/ga4-service.json >/dev/null
+echo "fake report" | as_me tee "$BASE/email_monitoring/reports/report-1.txt" >/dev/null
+echo "fake dmarc" | as_me tee "$BASE/email_monitoring/dmarc_reports/dmarc-1.xml" >/dev/null
 as_me sqlite3 "$BASE/email_monitoring/monitoring.db" \
     "CREATE TABLE mailbox_sizes (day TEXT, mailbox TEXT, size INTEGER); INSERT INTO mailbox_sizes VALUES ('2026-11-01','alice',1000),('2026-11-02','alice',1100);"
 cat > /etc/systemd/system/minipass-web.service <<EOT
@@ -271,6 +291,8 @@ def chunk(t, d):
     return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
 open(out, "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 16, 16, 8, 0, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
 EOT
+    # A reference-code watermark, like a customer who has already issued codes.
+    echo '{"signup": 41}' | as_me tee "$d/app/instance/code_watermarks.json" >/dev/null
     (cd "$d" && as_me docker-compose up -d 2>&1 | tail -1)
 done
 
@@ -287,7 +309,7 @@ cd "$BASE"
 for d in deployed/*/ ./; do (cd "$d" && as_me docker-compose stop -t 5 >/dev/null 2>&1); done
 systemctl stop minipass-web
 mkdir -p /var/cache/fakevps/clean
-tar --numeric-owner -cf /var/cache/fakevps/clean/home.tar -C /home/kdresdell minipass_env .mailpass
+tar --numeric-owner -cf /var/cache/fakevps/clean/home.tar -C /home/kdresdell minipass_env .mailpass .env logs
 cp /etc/systemd/system/minipass-web.service /var/cache/fakevps/clean/
 crontab -u "$ME" -l > /var/cache/fakevps/clean/crontab
 /usr/local/sbin/fakevps-reset
