@@ -1,0 +1,306 @@
+<title>Mini Mac Print Kit</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+  /* Layout: intro with the download, the real printable parts in 3D, then what to print, settings, hardware, assembly */
+  :root {
+    --bg: #eceeea; --surface: #f7f8f5; --stage: #e1e4de; --fg: #1c211e; --muted: #5a645e;
+    --line: #d1d6cf; --accent: #1f6e74; --pick: #c4561f;
+    --display: "Chakra Petch", "Arial Narrow", system-ui, sans-serif;
+    --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #121614; --surface: #1a1f1c; --stage: #202622; --fg: #e6ebe7; --muted: #9aa49e;
+      --line: #2c342f; --accent: #5bb9c0; --pick: #f08a52; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #121614; --surface: #1a1f1c; --stage: #202622; --fg: #e6ebe7; --muted: #9aa49e;
+    --line: #2c342f; --accent: #5bb9c0; --pick: #f08a52; color-scheme: dark;
+  }
+  body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 15px; line-height: 1.5; }
+  .wrap {
+    max-width: 1280px; margin: 0 auto;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 36px 56px; display: grid; gap: 30px;
+  }
+  .eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0; }
+  h1 { font-family: var(--display); font-weight: 600; font-size: clamp(30px, 4.4vw, 46px); line-height: 1.05; margin: 0; text-wrap: balance; }
+  h2 { font-family: var(--display); font-weight: 600; font-size: 22px; margin: 0; }
+  .top { display: flex; gap: 28px; align-items: flex-start; justify-content: space-between; }
+  header { display: grid; gap: 12px; max-width: 74ch; }
+  figure.ref { flex: none; width: 190px; margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 8px; display: grid; gap: 6px; }
+  figure.ref img { width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; border-radius: 8px; display: block; }
+  figure.ref figcaption { font-size: 12px; line-height: 1.35; color: var(--muted); padding: 0 2px 2px; }
+  @media (max-width: 640px) { .top { flex-direction: column; } figure.ref { width: 170px; } }
+  header p { margin: 0; color: var(--muted); font-size: 16px; }
+  .dl { justify-self: start; display: inline-flex; align-items: center; gap: 10px; background: var(--accent); color: #fff; text-decoration: none; font: 600 15px var(--body); padding: 10px 18px; border-radius: 10px; }
+  .dl:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .dl small { font: 400 12px var(--mono); opacity: .85; }
+
+  .viewer { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .stage { position: relative; height: min(70vh, 620px); min-height: 380px; background: radial-gradient(120% 90% at 50% 18%, var(--surface), var(--stage)); cursor: grab; }
+  .stage:active { cursor: grabbing; }
+  .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .stage .hint { position: absolute; left: 14px; bottom: 12px; font: 400 11px var(--mono); color: var(--muted); pointer-events: none; }
+  .stage .msg { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--muted); }
+  .controls { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; pointer-events: none; z-index: 1; }
+  .controls > * { pointer-events: auto; }
+  .toggle, .range { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; position: relative; font: 500 14px var(--body); color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px 6px 7px; }
+  .range { padding: 6px 14px; cursor: default; }
+  .range input { width: 120px; accent-color: var(--accent); }
+  .toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .knob { width: 34px; height: 20px; border-radius: 999px; background: var(--line); position: relative; transition: background .2s; flex: none; }
+  .knob::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--surface); transition: transform .2s; box-shadow: 0 1px 2px rgb(0 0 0 / .25); }
+  .toggle input:checked + .knob { background: var(--accent); }
+  .toggle input:checked + .knob::after { transform: translateX(14px); }
+  .toggle input:focus-visible + .knob { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .legend { position: absolute; left: 14px; right: 14px; bottom: 32px; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); pointer-events: none; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 10px; height: 10px; border-radius: 2px; background: var(--c); display: inline-block; }
+
+  .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; display: grid; gap: 12px; align-content: start; min-width: 0; }
+  .card p { margin: 0; }
+  .card .note { color: var(--muted); font-size: 14px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font: 500 11px var(--mono); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+  td.n { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td code, li code { font: 500 13px var(--mono); }
+  ul.plain, ol.steps { margin: 0; padding-left: 20px; display: grid; gap: 5px; font-size: 14px; }
+  ol.steps li::marker { font: 600 13px var(--mono); color: var(--accent); }
+  .warn { border-left: 3px solid var(--pick); padding: 4px 0 4px 12px; font-size: 14px; }
+  .warn b { color: var(--pick); }
+  .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: #e8b419; vertical-align: middle; margin-left: 4px; }
+  footer { color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); padding-top: 16px; max-width: 80ch; }
+  footer p { margin: 0 0 6px; }
+  @media (max-width: 860px) { .cols { grid-template-columns: 1fr; } }
+  @media (max-width: 480px) { .scroll-x { overflow-x: auto; } table { min-width: 460px; } }
+</style>
+
+<div class="wrap">
+  <div class="top">
+  <header>
+    <p class="eyebrow">Mini Pi · Mini Mac case · print kit · version 2</p>
+    <h1>The Mini Mac, ready to print</h1>
+    <p>The real printable model for a Raspberry Pi 4, a USB stick and a 3.5" SPI screen, shaped like the 1984 Macintosh at a bit under half its size (10.8 × 12.8 × 15.2 cm). 3 pieces plus a small red logo, already turned the right way for printing, with no supports needed. Like the real Mac, the top has two air grilles with a dip between them. The dip holds a bin for pens, USB sticks and earbuds that lifts out for cleaning and opens the way to the Pi's screws. The Pi's USB and network ports come out at the back, and nothing loops outside: a splitter on the Pi's side USB-C port takes the power in and holds the USB stick, which lies in the bottom band.</p>
+    <p class="dl" role="note">Print files: ask Ken <small>a ZIP with the STL files + notes</small></p>
+  </header>
+  <figure class="ref">
+    <img src="ref-mac.jpg" alt="A small replica of the 1984 Macintosh, beige, with a smiling face on its screen" width="440" height="440">
+    <figcaption><b>Style reference.</b> A mini Macintosh replica: the look this case copies.</figcaption>
+  </figure>
+  </div>
+
+  <section class="viewer" aria-label="3D view of the printable parts">
+    <div class="stage" id="stage">
+      <div class="controls">
+        <label class="toggle" for="xray"><input type="checkbox" id="xray"><span class="knob" aria-hidden="true"></span>See inside</label>
+        <label class="range">Take apart <input type="range" id="explode" min="0" max="1" step="0.01" value="0" aria-label="Take the case apart"></label>
+      </div>
+      <div class="legend">
+        <span><i style="--c:#cfc2a0"></i>Printed parts</span>
+        <span><i style="--c:#b49a6c"></i>Removable bin</span>
+        <span><i style="--c:#c8202e"></i>Red logo</span>
+        <span><i style="--c:#e8b419"></i>Screws</span>
+        <span><i style="--c:#2f8a4c"></i>Pi 4</span>
+        <span><i style="--c:#2c63b8"></i>Screen</span>
+        <span><i style="--c:#17181a"></i>USB stick</span>
+        <span><i style="--c:#8a8f96"></i>Splitter &amp; cables</span>
+      </div>
+      <span class="hint">drag to turn · scroll to zoom · these are the actual print files</span>
+    </div>
+  </section>
+
+  <div class="cols">
+    <section class="card" aria-labelledby="t-parts">
+      <h2 id="t-parts">What to print</h2>
+      <div class="scroll-x">
+        <table>
+          <thead><tr><th>File</th><th>How it lies</th><th>Time</th></tr></thead>
+          <tbody>
+            <tr><td><code>1-body</code></td><td>On its back</td><td class="n">4–5 h</td></tr>
+            <tr><td><code>2-front</code></td><td>Face down</td><td class="n">1.5–2 h</td></tr>
+            <tr><td><code>3-bin</code></td><td>Standing</td><td class="n">about 2 h</td></tr>
+            <tr><td><code>4-logo-red</code></td><td>Flat side down, in red, 0.08 mm layers</td><td class="n">~15 min</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note"><code>2-front</code> fits the 3.5" screen. <code>2-front-3.2in</code>, also in the ZIP, fits the old 3.2" one. Times are rough, for a Bambu A1 mini; the slicer gives exact numbers.</p>
+    </section>
+
+    <section class="card" aria-labelledby="t-set">
+      <h2 id="t-set">Settings</h2>
+      <ul class="plain">
+        <li>PLA (or PETG), 0.4 mm nozzle, 0.2 mm layers</li>
+        <li>3 walls, 15 % infill</li>
+        <li>No supports: every overhang is 45° or less</li>
+        <li>Fits a 180 × 180 mm bed; the tallest piece stands 128 mm</li>
+        <li>About 300 g of plastic</li>
+      </ul>
+      <p class="warn"><b>Print the front piece once its screen is here:</b> its 4 hooks must match the screen's thickness.</p>
+    </section>
+
+    <section class="card" aria-labelledby="t-hw">
+      <h2 id="t-hw">Hardware</h2>
+      <ul class="plain">
+        <li>MOGOOD USB-C splitter with 60 W charging (USB-C power in + one USB-A port), plugged on the Pi's USB-C port</li>
+        <li>SanDisk Ultra USB 3.0 stick (the plastic one) for the backups</li>
+        <li>The official 15 W Pi power supply, into the USB-C socket at the back</li>
+        <li>Later, maybe: a small USB-C socket glued behind the floppy slot, which is a straight opening through the front piece</li>
+      </ul>
+    </section>
+
+    <section class="card" aria-labelledby="t-screws">
+      <h2 id="t-screws">Screws <span class="swatch" aria-hidden="true"></span></h2>
+      <p>All from the Swpeet kit (black, hex socket head; turn them with the kit's hex keys). They are machine screws, the kind people call bolts when they go with a nut. <b>Here there is no nut:</b> each hole is printed a little smaller than the screw, so the screw cuts its own thread in the plastic.</p>
+      <div class="scroll-x">
+        <table>
+          <thead><tr><th>How many</th><th>Size</th><th>Where</th><th>Key</th></tr></thead>
+          <tbody>
+            <tr><td class="n">4</td><td><code>M2.5 × 8</code></td><td>Pi onto its 4 posts, straight down from the top, through the bin's opening</td><td class="n">2 mm</td></tr>
+            <tr><td class="n">4</td><td><code>M3 × 6</code></td><td>Front piece: 2 on each side of the body, into the front piece's tabs</td><td class="n">2.5 mm</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">Turn slowly the first time, and stop as soon as the screw is snug: forcing it strips the plastic thread. No nuts, washers or brass inserts. Not the kit's <code>M3 × 12</code>: at the top it would hit the wall of the dip. Turn on <b>See inside</b> above to see each screw in yellow, and <b>Take apart</b> to pull them out.</p>
+    </section>
+
+    <section class="card" aria-labelledby="t-asm">
+      <h2 id="t-asm">Putting it together</h2>
+      <ol class="steps">
+        <li>Screw the USB-C socket into the back, on the right.</li>
+        <li>Pass the splitter's two heads down through the hole in the shelf, at the back right, with the back socket's cable. Plug the USB stick into the USB-A head and slide it in under the shelf, on the left. Plug the back socket's cable into the splitter's USB-C head and lay it on the right.</li>
+        <li>Set the Pi on its posts, slide it back so its ports sit in the back wall, and screw it down from the top, through the bin's opening.</li>
+        <li>Plug the splitter's USB-C plug into the Pi's side USB-C port.</li>
+        <li>Press the screen into the front piece until the 4 hooks click. Connect the ribbon, and check pin 1 (red stripe) before power-on.</li>
+        <li>Press the red logo into its pocket at the bottom left of the front, with a drop of glue. Its base sits flush and the domed berry stands about 1 mm out, like a real raspberry.</li>
+        <li>Slide the front piece on and add the 4 side screws. Drop the bin into the dip on top.</li>
+      </ol>
+    </section>
+  </div>
+
+  <footer>
+    <p><strong>Sizes used:</strong> the Raspberry Pi 4 mechanical drawing, the screen drawing from lcdwiki (MPI3501: board 85.42 × 55.60 mm, picture 73.44 × 48.96 mm), the sizes of the MOGOOD splitter and the SanDisk stick, and Ken's measurements of the old 3.2" screen. The model is a Python script, and every size is a setting at the top, so a change takes a minute.</p>
+  </footer>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+
+// The STL files use x = right, y = back, z = up (mm). The scene uses y = up, z = toward you.
+const D = 128, TILT = 4 * Math.PI / 180;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const stage = document.getElementById('stage');
+const canvas = document.createElement('canvas');
+canvas.setAttribute('aria-label', 'Rotatable 3D model of the printable Mini Mac parts');
+stage.prepend(canvas);
+
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }); }
+catch (e) { canvas.remove(); stage.insertAdjacentHTML('beforeend', '<div class="msg">This browser cannot show 3D models. Ken has the print files.</div>'); }
+
+if (renderer) {
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
+  const scene = new THREE.Scene();
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(renderer), .04).texture;
+  scene.environmentIntensity = .7;
+  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+  sun.position.set(-170, 280, 210); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -220, right: 220, top: 220, bottom: -220, near: 10, far: 900 });
+  sun.shadow.radius = 6; sun.shadow.bias = -.0004;
+  scene.add(sun);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), new THREE.ShadowMaterial({ opacity: .16 }));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+
+  const shellMat = new THREE.MeshStandardMaterial({ color: 0xcfc2a0, roughness: .62 });
+  const edgeMat = new THREE.LineBasicMaterial({ color: 0x5bb9c0, transparent: true, opacity: .5 });
+  const mat = c => new THREE.MeshStandardMaterial({ color: c, roughness: .5 });
+  const binMat = new THREE.MeshStandardMaterial({ color: 0xb49a6c, roughness: .62 });
+  const PARTS = [
+    ['body', shellMat, true], ['bezel', shellMat, true], ['bin', binMat, true],
+    ['ref-pi', mat(0x2f8a4c), false], ['logo', mat(0xc8202e), false], ['ref-screws-pi', mat(0xe8b419), false], ['ref-screws-left', mat(0xe8b419), false], ['ref-screws-right', mat(0xe8b419), false], ['ref-screen', mat(0x2c63b8), false], ['ref-stick', mat(0x17181a), false], ['ref-splitter', mat(0x8a8f96), false],
+  ];
+  const loader = new STLLoader();
+  const meshes = {};
+  stage.insertAdjacentHTML('beforeend', '<div class="msg" id="loading">Loading the parts…</div>');
+  try {
+    await Promise.all(PARTS.map(async ([name, m, printed]) => {
+      const geo = await loader.loadAsync(`parts/${name}.txt`);
+      geo.rotateX(-Math.PI / 2); geo.translate(0, 0, D / 2); geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, m);
+      mesh.castShadow = true; mesh.userData.printed = printed;
+      if (printed) {
+        const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), edgeMat);
+        e.visible = false; mesh.add(e); mesh.userData.edges = e;
+      }
+      meshes[name] = mesh; scene.add(mesh);
+    }));
+    document.getElementById('loading').remove();
+  } catch (e) {
+    document.getElementById('loading').textContent = 'The 3D parts could not load here. Ken has the print files.';
+  }
+
+  const camera = new THREE.PerspectiveCamera(28, 1, 1, 6000);
+  const controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = true; controls.enablePan = false;
+  controls.maxPolarAngle = THREE.MathUtils.degToRad(88); controls.autoRotateSpeed = .6;
+  controls.autoRotate = !reduceMotion;
+  controls.addEventListener('start', () => { controls.autoRotate = false; });
+  const target = new THREE.Vector3(0, 66, 0);
+  controls.target.copy(target);
+  const resize = () => {
+    const w = stage.clientWidth, h = stage.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  };
+  new ResizeObserver(resize).observe(stage); resize();
+  const dist = 120 / Math.sin(THREE.MathUtils.degToRad(14)) / Math.min(1, camera.aspect * .95);
+  camera.position.copy(target).add(new THREE.Vector3().setFromSphericalCoords(dist, THREE.MathUtils.degToRad(66), THREE.MathUtils.degToRad(34)));
+  controls.minDistance = dist * .3; controls.maxDistance = dist * 2.2;
+
+  // Taking it apart: the front piece and the screen come forward along the face, the Pi lifts,
+  // the USB stick slides out the front, the bin lifts out of the top.
+  const out = new THREE.Vector3(0, Math.sin(TILT), Math.cos(TILT));
+  const moves = {
+    bezel: out.clone().multiplyScalar(60), logo: out.clone().multiplyScalar(60), 'ref-screen': out.clone().multiplyScalar(95),
+    'ref-stick': new THREE.Vector3(0, 0, 125), 'ref-screws-pi': new THREE.Vector3(0, 95, 0), 'ref-screws-left': new THREE.Vector3(-40, 0, 0), 'ref-screws-right': new THREE.Vector3(40, 0, 0), 'ref-pi': new THREE.Vector3(0, 45, 0), bin: new THREE.Vector3(0, 110, 0),
+  };
+  const explode = document.getElementById('explode');
+  const applyExplode = () => {
+    const t = +explode.value;
+    for (const [name, v] of Object.entries(moves)) if (meshes[name]) meshes[name].position.copy(v).multiplyScalar(t);
+  };
+  explode.addEventListener('input', applyExplode);
+
+  const applyLook = x => {
+    for (const m of [shellMat, binMat]) { m.transparent = x; m.opacity = x ? .14 : 1; m.depthWrite = !x; m.needsUpdate = true; }
+    Object.values(meshes).forEach(m => { if (m.userData.printed) { m.userData.edges.visible = x; m.castShadow = !x; } });
+  };
+  document.getElementById('xray').addEventListener('change', e => applyLook(e.target.checked));
+
+  let visible = true;
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; }).observe(stage);
+  (function loop() {
+    if (visible) { controls.update(); renderer.render(scene, camera); }
+    requestAnimationFrame(loop);
+  })();
+}
+</script>

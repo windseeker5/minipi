@@ -1,0 +1,915 @@
+<title>Mini Pi Case</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+  /* Layout: intro, the real parts drawn to scale, one big live viewer with its notes, then all ten shapes as a picking grid */
+  :root {
+    --bg: #eceeea;
+    --surface: #f7f8f5;
+    --stage: #e1e4de;
+    --fg: #1c211e;
+    --muted: #5a645e;
+    --line: #d1d6cf;
+    --accent: #1f6e74;
+    --pick: #c4561f;
+    --display: "Chakra Petch", "Arial Narrow", system-ui, sans-serif;
+    --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #121614; --surface: #1a1f1c; --stage: #202622; --fg: #e6ebe7; --muted: #9aa49e;
+      --line: #2c342f; --accent: #5bb9c0; --pick: #f08a52; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #121614; --surface: #1a1f1c; --stage: #202622; --fg: #e6ebe7; --muted: #9aa49e;
+    --line: #2c342f; --accent: #5bb9c0; --pick: #f08a52; color-scheme: dark;
+  }
+
+  body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 15px; line-height: 1.5; }
+  .wrap {
+    max-width: 1280px; margin: 0 auto;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 36px 56px;
+    display: grid; gap: 34px;
+  }
+  .eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0; }
+  h1 { font-family: var(--display); font-weight: 600; font-size: clamp(30px, 4.4vw, 46px); line-height: 1.05; margin: 0; text-wrap: balance; letter-spacing: -.01em; }
+  h2.sec { font-family: var(--display); font-weight: 600; font-size: 22px; margin: 0; }
+  header { display: grid; gap: 10px; max-width: 72ch; }
+  header p { margin: 0; color: var(--muted); font-size: 16px; }
+
+  /* real-size parts */
+  .parts { display: grid; gap: 12px; }
+  .parts-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 20px; }
+  .parts-head p { margin: 0; color: var(--muted); font-size: 14px; max-width: 70ch; }
+  .scale-box { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow-x: auto; }
+  .scale-box svg { display: block; width: 100%; min-width: 760px; height: auto; }
+  .svg-text { fill: var(--fg); font-family: var(--body); }
+  .svg-dim { fill: var(--muted); font-family: var(--mono); }
+  .svg-line { stroke: var(--muted); }
+  .svg-card { fill: none; stroke: var(--muted); stroke-dasharray: 2 1.5; }
+
+  /* feature viewer */
+  .feature { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; scroll-margin-top: 16px; }
+  .stage { position: relative; aspect-ratio: 4 / 3; max-width: 100%; background: radial-gradient(120% 90% at 50% 18%, var(--surface), var(--stage)); cursor: grab; }
+  .stage:active { cursor: grabbing; }
+  .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .stage .hint { position: absolute; left: 14px; bottom: 12px; font: 400 11px var(--mono); color: var(--muted); letter-spacing: .04em; pointer-events: none; }
+  .stage .fail { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--muted); }
+  .controls { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; pointer-events: none; z-index: 1; }
+  .controls > * { pointer-events: auto; }
+
+  .toggle {
+    display: inline-flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; position: relative;
+    font: 500 14px var(--body); color: var(--fg); background: var(--surface); border: 1px solid var(--line);
+    border-radius: 999px; padding: 6px 14px 6px 7px;
+  }
+  .toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .knob { width: 34px; height: 20px; border-radius: 999px; background: var(--line); position: relative; transition: background .2s; flex: none; }
+  .knob::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--surface); transition: transform .2s; box-shadow: 0 1px 2px rgb(0 0 0 / .25); }
+  .toggle input:checked + .knob { background: var(--accent); }
+  .toggle input:checked + .knob::after { transform: translateX(14px); }
+  .toggle input:focus-visible + .knob { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .swatches { display: flex; align-items: center; gap: 7px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 5px 8px; }
+  .swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--surface); cursor: pointer; padding: 0; box-shadow: 0 0 0 1px var(--line); background: var(--c); }
+  .swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--accent); }
+  .swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+  .legend { position: absolute; left: 14px; right: 14px; bottom: 34px; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); pointer-events: none; }
+  .legend[hidden] { display: none; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 10px; height: 10px; border-radius: 2px; background: var(--c); display: inline-block; }
+
+  .info { padding: 22px 24px 24px; display: grid; gap: 14px; align-content: start; min-width: 0; border-left: 1px solid var(--line); }
+  .info .num { font: 500 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0; }
+  .info h2 { font-family: var(--display); font-weight: 600; font-size: 30px; margin: 0; line-height: 1.05; }
+  .tag { justify-self: start; font: 600 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; background: var(--pick); color: #fff; padding: 3px 8px; border-radius: 5px; }
+  .tag[hidden] { display: none; }
+  .info p { margin: 0; }
+  .inside-line { font-size: 14px; color: var(--muted); }
+  .inside-line b { color: var(--fg); font-weight: 600; }
+  .specs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-block: 1px solid var(--line); margin: 0; }
+  .specs div { padding: 10px 0; display: grid; gap: 2px; }
+  .specs div + div { padding-left: 12px; border-left: 1px solid var(--line); }
+  .specs dt { font: 500 11px var(--mono); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+  .specs dd { margin: 0; font: 500 15px var(--mono); font-variant-numeric: tabular-nums; }
+  .pc { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 14px; }
+  .pc li { display: grid; grid-template-columns: 18px 1fr; gap: 6px; }
+  .pc li::before { font: 600 13px var(--mono); }
+  .pc .pro::before { content: "+"; color: var(--accent); }
+  .pc .con::before { content: "−"; color: var(--pick); }
+
+  /* picking grid */
+  .all { display: grid; gap: 12px; }
+  .all-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 20px; }
+  .all-head p { margin: 0; color: var(--muted); font-size: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+  .pick {
+    display: grid; grid-template-rows: auto auto; text-align: left; padding: 0; cursor: pointer; overflow: hidden;
+    background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 12px; font: inherit;
+    transition: border-color .15s;
+  }
+  .pick:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+  .pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .pick[aria-current="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .thumb { aspect-ratio: 4 / 3; max-width: 100%; background: radial-gradient(120% 90% at 50% 18%, var(--surface), var(--stage)); }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .pick-text { padding: 10px 12px 12px; display: grid; gap: 2px; }
+  .pick-name { font-family: var(--display); font-weight: 600; font-size: 17px; display: flex; gap: 8px; align-items: baseline; }
+  .pick-name span { font: 500 12px var(--mono); color: var(--muted); }
+  .pick-size { font: 400 12px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .pick .fav { font: 600 10px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--pick); }
+
+  footer { display: grid; gap: 6px; max-width: 78ch; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); padding-top: 18px; }
+  footer p { margin: 0; }
+  footer strong { color: var(--fg); font-weight: 600; }
+
+  @media (max-width: 860px) {
+    .feature { grid-template-columns: 1fr; }
+    .info { border-left: 0; border-top: 1px solid var(--line); }
+  }
+  @media (max-width: 420px) {
+    .grid { grid-template-columns: 1fr 1fr; }
+    .pick-name { font-size: 15px; }
+    .specs { grid-template-columns: 1fr 1fr; }
+    .specs div:nth-child(3) { grid-column: 1 / -1; padding-left: 0; border-left: 0; border-top: 1px solid var(--line); }
+  }
+</style>
+
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Mini Pi · case shapes · round two</p>
+    <h1>Ten Mini Pi cases, each one fitted to the parts</h1>
+    <p>Every shape has an angled screen and is built tight around the real parts at real size. Turn the big model with your mouse, switch on <em>See inside</em> to check the fit, and click any card below to load it.</p>
+  </header>
+
+  <section class="parts" aria-labelledby="parts-title">
+    <div class="parts-head">
+      <h2 class="sec" id="parts-title">The parts, at real size</h2>
+      <p>All drawn to the same scale. The Pi and the screen are each about the size of a bank card.</p>
+    </div>
+    <div class="scale-box">
+      <svg viewBox="0 0 470 132" role="img" aria-label="Raspberry Pi 4, 3.5-inch screen, SSD with adapter and a bank card, drawn to the same scale">
+        <g transform="translate(12 14)">
+          <rect width="85" height="56" rx="3" fill="#2f8a4c"/>
+          <rect x="25" y="2" width="51" height="5" fill="#17181a"/>
+          <rect x="66" y="4" width="21.5" height="16" fill="#c9ccd0"/>
+          <rect x="68" y="23" width="17.5" height="13.1" fill="#c9ccd0"/>
+          <rect x="68" y="40" width="17.5" height="13.1" fill="#c9ccd0"/>
+          <rect x="24" y="22" width="15" height="15" fill="#c9ccd0"/>
+          <rect x="7" y="51" width="9" height="5" fill="#c9ccd0"/>
+          <text class="svg-text" x="0" y="67" font-size="5.2" font-weight="600">Raspberry Pi 4</text>
+          <text class="svg-dim" x="0" y="74" font-size="4.2">85 × 56 mm</text>
+          <text class="svg-dim" x="0" y="80" font-size="4.2">17 mm tall with ports</text>
+        </g>
+        <g transform="translate(115 14)">
+          <rect width="85.4" height="55.8" rx="2" fill="#2c63b8"/>
+          <rect x="3" y="3.4" width="79.4" height="49" fill="#0b0f12"/>
+          <rect x="6" y="3.4" width="73.4" height="49" fill="#16222b"/>
+          <text class="svg-text" x="0" y="67" font-size="5.2" font-weight="600">3.5" screen</text>
+          <text class="svg-dim" x="0" y="74" font-size="4.2">85 × 56 mm · picture 73 × 49</text>
+          <text class="svg-dim" x="0" y="80" font-size="4.2">20 mm thick with its pins</text>
+        </g>
+        <g transform="translate(218 14)">
+          <rect x="0" y="15" width="15" height="40" rx="2" fill="#17181a"/>
+          <rect x="15" y="0" width="100" height="69.8" rx="2.5" fill="#4a4f57"/>
+          <rect x="40" y="18" width="50" height="30" rx="1.5" fill="#5d636c"/>
+          <text class="svg-text" x="0" y="81" font-size="5.2" font-weight="600">2 TB SSD + USB adapter</text>
+          <text class="svg-dim" x="0" y="88" font-size="4.2">100 × 70 mm · 7 mm thick</text>
+          <text class="svg-dim" x="0" y="94" font-size="4.2">adapter adds about 15 mm</text>
+        </g>
+        <g transform="translate(352 15)">
+          <rect class="svg-card" width="85.6" height="54" rx="3.2" stroke-width=".6"/>
+          <text class="svg-text" x="0" y="66" font-size="5.2" font-weight="600">Bank card, for scale</text>
+          <text class="svg-dim" x="0" y="73" font-size="4.2">86 × 54 mm</text>
+        </g>
+        <g transform="translate(12 116)">
+          <line class="svg-line" x1="0" y1="0" x2="100" y2="0" stroke-width=".5"/>
+          <g class="svg-line" stroke-width=".4">
+            <line x1="0" y1="-3" x2="0" y2="3"/><line x1="10" y1="-1.5" x2="10" y2="1.5"/><line x1="20" y1="-1.5" x2="20" y2="1.5"/><line x1="30" y1="-1.5" x2="30" y2="1.5"/><line x1="40" y1="-1.5" x2="40" y2="1.5"/><line x1="50" y1="-3" x2="50" y2="3"/><line x1="60" y1="-1.5" x2="60" y2="1.5"/><line x1="70" y1="-1.5" x2="70" y2="1.5"/><line x1="80" y1="-1.5" x2="80" y2="1.5"/><line x1="90" y1="-1.5" x2="90" y2="1.5"/><line x1="100" y1="-3" x2="100" y2="3"/>
+          </g>
+          <text class="svg-dim" x="104" y="1.5" font-size="4.2">10 cm</text>
+        </g>
+      </svg>
+    </div>
+  </section>
+
+  <section class="feature" id="feature" aria-live="polite">
+    <div class="stage" id="stage">
+      <div class="controls">
+        <label class="toggle" for="xray">
+          <input type="checkbox" id="xray">
+          <span class="knob" aria-hidden="true"></span>
+          See inside
+        </label>
+        <div class="swatches" role="group" aria-label="Filament color">
+          <button class="swatch" id="sw-graphite" style="--c:#3b4045" data-color="#3b4045" aria-pressed="true" aria-label="Graphite" title="Graphite"></button>
+          <button class="swatch" id="sw-white" style="--c:#e9e9e4" data-color="#e9e9e4" aria-pressed="false" aria-label="Matte white" title="Matte white"></button>
+          <button class="swatch" id="sw-orange" style="--c:#d86a2c" data-color="#d86a2c" aria-pressed="false" aria-label="Orange" title="Orange"></button>
+          <button class="swatch" id="sw-sage" style="--c:#8aa38c" data-color="#8aa38c" aria-pressed="false" aria-label="Sage" title="Sage"></button>
+          <button class="swatch" id="sw-blue" style="--c:#2b8fb3" data-color="#2b8fb3" aria-pressed="false" aria-label="Bondi blue" title="Bondi blue"></button>
+        </div>
+      </div>
+      <div class="legend" id="legend" hidden>
+        <span><i style="--c:#2f8a4c"></i>Pi 4</span>
+        <span><i style="--c:#4a4f57"></i>SSD + cable</span>
+        <span><i style="--c:#2c63b8"></i>Screen</span>
+        <span><i style="--c:#b3b7bc"></i>Ribbon (red = pin 1)</span>
+        <span><i style="--c:#d9a400"></i>Power socket</span>
+      </div>
+      <span class="hint">drag to turn · scroll to zoom</span>
+    </div>
+    <div class="info">
+      <p class="num" id="f-num">Shape 1 of 10</p>
+      <h2 id="f-name">Mini Mac</h2>
+      <span class="tag" id="f-tag">Your favourite, now fitted</span>
+      <p id="f-blurb"></p>
+      <dl class="specs">
+        <div><dt>W × D × H cm</dt><dd id="f-size">–</dd></div>
+        <div><dt>Screen</dt><dd id="f-tilt">–</dd></div>
+        <div><dt>Prints in</dt><dd id="f-parts">–</dd></div>
+      </dl>
+      <p class="inside-line"><b>Inside:</b> <span id="f-inside"></span></p>
+      <ul class="pc" id="f-pc"></ul>
+    </div>
+  </section>
+
+  <section class="all" aria-labelledby="all-title">
+    <div class="all-head">
+      <h2 class="sec" id="all-title">All ten</h2>
+      <p>Click one to load it above. Tell me the numbers you like.</p>
+    </div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <footer>
+    <p><strong>Part sizes:</strong> the Pi 4 from the Raspberry Pi drawings, the screen from its Amazon listing (85 × 56 × 20 mm), and the drive from the ES106 spec (100 × 70 × 7 mm). Once the parts arrive we measure them and I adjust before anything gets printed.</p>
+    <p>Every case keeps only the power cable coming out the back, and the network goes over Wi-Fi.</p>
+  </footer>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+// Millimetres everywhere. World: x = right, y = up, z = toward the viewer (front).
+// Side profiles use u = distance back from the front, v = height.
+const WALL = 2.4;
+const SKIN = WALL + .05;          // from the outer face to the inside of the wall
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const state = { xray: false, color: '#3b4045', current: 0 };
+
+/* ---------- materials ---------- */
+const M = {
+  pcb: new THREE.MeshStandardMaterial({ color: 0x2f8a4c, roughness: .55 }),
+  pcbBlue: new THREE.MeshStandardMaterial({ color: 0x2c63b8, roughness: .55 }),
+  metal: new THREE.MeshStandardMaterial({ color: 0xc9ccd0, metalness: .9, roughness: .3 }),
+  black: new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: .5 }),
+  chip: new THREE.MeshStandardMaterial({ color: 0x26282b, roughness: .35, metalness: .2 }),
+  usb3: new THREE.MeshStandardMaterial({ color: 0x2557d6, roughness: .5 }),
+  ssd: new THREE.MeshStandardMaterial({ color: 0x4a4f57, roughness: .45, metalness: .4 }),
+  cable: new THREE.MeshStandardMaterial({ color: 0x1b1c1e, roughness: .6 }),
+  ribbon: new THREE.MeshStandardMaterial({ color: 0xb3b7bc, roughness: .7, side: THREE.DoubleSide }),
+  stripe: new THREE.MeshStandardMaterial({ color: 0xc8312b, roughness: .7, side: THREE.DoubleSide }),
+  power: new THREE.MeshStandardMaterial({ color: 0xd9a400, roughness: .5 }),
+  glass: new THREE.MeshStandardMaterial({ color: 0x0a0b0c, roughness: .18, metalness: .1 }),
+  slot: new THREE.MeshStandardMaterial({ color: 0x0e0f10, roughness: .8 }),
+  chrome: new THREE.MeshStandardMaterial({ color: 0xd8dadd, metalness: 1, roughness: .2 }),
+  red: new THREE.MeshStandardMaterial({ color: 0xd2342b, roughness: .35 }),
+  cyan: new THREE.MeshStandardMaterial({ color: 0x2bb7c9, roughness: .35 }),
+  amber: new THREE.MeshStandardMaterial({ color: 0xf2a52b, roughness: .35 }),
+  led: new THREE.MeshBasicMaterial({ color: 0x46e08a }),
+};
+
+/* ---------- helpers ---------- */
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const box = (w, h, d, mat, r = 0) => new THREE.Mesh(r ? new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2, h / 2, d / 2)) : new THREE.BoxGeometry(w, h, d), mat);
+const at = (o, x, y, z) => (o.position.set(x, y, z), o);
+const cyl = (rt, rb, h, mat, seg = 28) => new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat);
+
+function toward(p, q, d) {
+  const dx = q[0] - p[0], dy = q[1] - p[1], L = Math.hypot(dx, dy), t = Math.min(d, L / 2) / L;
+  return [p[0] + dx * t, p[1] + dy * t];
+}
+function roundedShape(pts, radii) {
+  const s = new THREE.Shape(), n = pts.length;
+  pts.forEach((p, i) => {
+    const r = Array.isArray(radii) ? radii[i] : radii;
+    const a = toward(p, pts[(i - 1 + n) % n], r), b = toward(p, pts[(i + 1) % n], r);
+    i ? s.lineTo(a[0], a[1]) : s.moveTo(a[0], a[1]);
+    s.quadraticCurveTo(p[0], p[1], b[0], b[1]);
+  });
+  s.closePath();
+  return s;
+}
+function rrShape(w, h, r, cx = 0, cy = 0) {
+  const x = cx - w / 2, y = cy - h / 2;
+  return roundedShape([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], r);
+}
+function archShape(halfW, rectTop, inset) {
+  const s = new THREE.Shape(), h = halfW - inset;
+  s.moveTo(-h, inset); s.lineTo(h, inset); s.lineTo(h, rectTop);
+  s.absarc(0, rectTop, h, 0, Math.PI, false);
+  s.lineTo(-h, inset);
+  return s;
+}
+function extrude(shape, depth, bev = 2.5, curve = 14) {
+  return new THREE.ExtrudeGeometry(shape, { depth: depth - 2 * bev, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelOffset: -bev, bevelSegments: 4, curveSegments: curve });
+}
+
+// Profile frame for a case of depth D (front at u = 0).
+const frame = D => ({ D, at: (u, v, x = 0) => V(x, v, D / 2 - u) });
+
+// A point and orientation on a profile face: local +z = outward, local +y = up the face.
+function onFace(F, P1, P2, frac, x = 0, lift = .05, out = 1) {
+  const du = P2[0] - P1[0], dv = P2[1] - P1[1], L = Math.hypot(du, dv);
+  const nu = out * -dv / L, nv = out * du / L;
+  const u = P1[0] + du * frac + nu * lift, v = P1[1] + dv * frac + nv * lift;
+  const z = V(0, nv, -nu), y = V(0, dv / L, -du / L);
+  if (y.y < 0 || (Math.abs(y.y) < 1e-6 && y.z > 0)) y.negate();
+  const xa = new THREE.Vector3().crossVectors(y, z);
+  const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(xa, y, z));
+  return { pos: F.at(u, v, x), q, tilt: Math.round(Math.abs(Math.atan2(du, dv)) * 180 / Math.PI) };
+}
+const mount = (o, f) => (o.position.copy(f.pos), o.quaternion.copy(f.q), o);
+
+/* ---------- the parts ---------- */
+// Screen glass on the face, with the module behind it. Origin on the outer surface, facing +z.
+function screenAssembly(k, headerUp = false) {
+  const g = new THREE.Group();
+  g.add(at(box(81, 55, .6, M.glass, .25), 0, 0, .1));
+  const lit = new THREE.Mesh(new THREE.PlaneGeometry(73.4, 49), new THREE.MeshBasicMaterial({ map: k.tex, toneMapped: false }));
+  lit.position.z = .45; g.add(lit);
+  const inside = new THREE.Group();
+  const hy = headerUp ? 24.5 : -24.5;
+  inside.add(at(box(85.4, 55.8, 5, M.black), 0, 0, -SKIN - 2.5));
+  inside.add(at(box(85.4, 55.8, 1.6, M.pcbBlue), 0, 0, -SKIN - 5.8));
+  inside.add(at(box(51, 5, 8.5, M.black), 0, hy, -SKIN - 6.6 - 4.25));
+  inside.add(at(box(56, 9, 6, M.black, 1), 0, hy, -SKIN - 15.1 - 3));
+  g.add(inside); k.insides.push(inside);
+  g.userData.hdr = V(0, hy, -SKIN - 21);
+  g.userData.hdrOut = V(0, hy, -SKIN - 30);
+  return g;
+}
+
+// Pi 4. Origin = middle of the board's underside (3 mm standoffs go below it).
+// GPIO header along the -z edge, USB + Ethernet on +x, USB-C power on the +z edge.
+function makePi() {
+  const g = new THREE.Group();
+  g.add(at(box(85, 1.6, 56, M.pcb, .6), 0, .8, 0));
+  g.add(at(box(51, 8.5, 5, M.black), -10, 1.6 + 4.25, -24.5));
+  g.add(at(box(15, 1.4, 15, M.metal), -15, 2.3, -2));
+  g.add(at(box(10, 1.2, 15, M.chip), 2, 2.2, -2));
+  g.add(at(box(21.5, 13.5, 16, M.metal), 34.75, 1.6 + 6.75, -17.75));
+  g.add(at(box(17.5, 15.6, 13.1, M.metal), 36.75, 1.6 + 7.8, 1));
+  g.add(at(box(.6, 5, 11, M.usb3), 45.6, 1.6 + 8.5, 1));
+  g.add(at(box(17.5, 15.6, 13.1, M.metal), 36.75, 1.6 + 7.8, 19));
+  g.add(at(box(9, 3.2, 7.5, M.metal, .8), -31.3, 1.6 + 1.6, 25.5));
+  g.add(at(box(6.5, 3, 7.5, M.metal), -16.5, 1.6 + 1.5, 25.5));
+  g.add(at(box(6.5, 3, 7.5, M.metal), -3, 1.6 + 1.5, 25.5));
+  g.add(at(box(6, 6, 7, M.black), 11.5, 1.6 + 3, 24.5));
+  Object.assign(g.userData, {
+    gpio: V(-10, 1.6 + 8.5, -24.5), gpioOut: V(-10, 22, -24.5),
+    usb: V(45.5, 1.6 + 8, 1), usbOut: V(56, 1.6 + 8, 1),
+    pwr: V(-31.3, 3.2, 29), pwrOut: V(-31.3, 3.2, 40),
+  });
+  return g;
+}
+
+// 2.5" SSD with the SATA-to-USB adapter. Origin = middle of the drive's underside.
+// Length along z, connector at -z.
+function makeSSD() {
+  const g = new THREE.Group();
+  g.add(at(box(69.85, 7, 100, M.ssd, .8), 0, 3.5, 0));
+  g.add(at(box(40, 9, 15, M.black, 1.5), -8, 4.5, -57.5));
+  Object.assign(g.userData, { plug: V(-8, 4.5, -65), plugOut: V(-8, 4.5, -74) });
+  return g;
+}
+
+function ribbon(points, width = 50) {
+  const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal');
+  const N = 80, mk = (x0, x1, mat) => {
+    const pos = [], idx = [];
+    for (let i = 0; i <= N; i++) {
+      const p = curve.getPoint(i / N);
+      pos.push(p.x + x0, p.y, p.z, p.x + x1, p.y, p.z);
+      if (i < N) { const a = 2 * i; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setIndex(idx); geo.computeVertexNormals();
+    return new THREE.Mesh(geo, mat);
+  };
+  const g = new THREE.Group();
+  g.add(mk(-width / 2, -width / 2 + 2.5, M.stripe), mk(-width / 2 + 2.5, width / 2, M.ribbon));
+  return g;
+}
+const tube = (points, r = 2, mat = M.cable) =>
+  new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points, false, 'centripetal'), 96, r, 10), mat);
+
+// USB-C panel socket: outside plate + the right-angle extension inside. Local frame like onFace.
+function powerSocket(k) {
+  const g = new THREE.Group();
+  g.add(at(box(16, 10, 1.2, M.black, .5), 0, 0, .3));
+  g.add(at(box(9, 3.4, 1, M.slot, 1.2), 0, 0, .9));
+  const inside = new THREE.Group();
+  inside.add(at(box(12, 8, 14, M.power, 1), 0, 0, -WALL - 7));
+  g.add(inside); k.insides.push(inside);
+  g.userData.start = V(0, 0, -WALL - 14);
+  g.userData.startOut = V(0, 0, -WALL - 24);
+  return g;
+}
+
+// Ribbon from screen to GPIO, drive cable to USB 3, power cable to USB-C.
+function wire(k, scr, pi, ssd, sock, mids = {}) {
+  k.root.updateMatrixWorld(true);
+  const w = (o, key) => o.localToWorld(o.userData[key].clone());
+  k.inside.add(ribbon([w(scr, 'hdr'), w(scr, 'hdrOut'), ...(mids.ribbon || []), w(pi, 'gpioOut'), w(pi, 'gpio')], 50));
+  k.inside.add(tube([w(ssd, 'plug'), w(ssd, 'plugOut'), ...(mids.ssd || []), w(pi, 'usbOut'), w(pi, 'usb')], 2));
+  k.inside.add(tube([w(sock, 'start'), w(sock, 'startOut'), ...(mids.pwr || []), w(pi, 'pwrOut'), w(pi, 'pwr')], 1.8, M.power));
+}
+
+function slots(F, P1, P2, fracs, len, out = 1, x = 0, wide = 3) {
+  const g = new THREE.Group();
+  fracs.forEach(f => g.add(mount(box(len, wide, 1.4, M.slot, .6), onFace(F, P1, P2, f, x, 0, out))));
+  return g;
+}
+
+/* ---------- textures ---------- */
+function screenTexture() {
+  const c = document.createElement('canvas'); c.width = 960; c.height = 640;
+  const g = c.getContext('2d'), sans = '"IBM Plex Sans", Arial, sans-serif';
+  g.fillStyle = '#0b0f12'; g.fillRect(0, 0, 960, 640);
+  g.fillStyle = '#fff'; g.font = `700 42px ${sans}`; g.fillText('minipass', 40, 72);
+  g.fillStyle = '#8c99a1'; g.font = `400 30px ${sans}`; g.textAlign = 'right'; g.fillText('Sat 14:32', 920, 70);
+  g.fillStyle = '#1f2b33'; g.fillRect(40, 100, 880, 2);
+  g.font = `500 24px ${sans}`; g.fillStyle = '#8c99a1';
+  g.textAlign = 'left'; g.fillText('customers', 40, 146);
+  g.textAlign = 'right'; g.fillText('files', 600, 146); g.fillText('size', 760, 146); g.fillText('login', 920, 146);
+  [['tennis-club', '1 284', '2.1 GB', '184 ms'], ['yoga-studio', '602', '880 MB', '201 ms'], ['swim-school', '2 310', '3.4 GB', '176 ms'], ['climbing-gym', '947', '1.2 GB', '193 ms'], ['karate-dojo', '415', '540 MB', '188 ms']].forEach((r, i) => {
+    const y = 206 + i * 62;
+    g.fillStyle = '#3ecf6e'; g.beginPath(); g.arc(52, y - 10, 9, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#e8eef1'; g.font = `500 32px ${sans}`; g.textAlign = 'left'; g.fillText(r[0], 76, y);
+    g.fillStyle = '#b7c2c8'; g.font = `400 30px ${sans}`; g.textAlign = 'right';
+    g.fillText(r[1], 600, y); g.fillText(r[2], 760, y); g.fillText(r[3], 920, y);
+  });
+  g.fillStyle = '#1f2b33'; g.fillRect(40, 532, 880, 2);
+  g.fillStyle = '#8c99a1'; g.font = `400 28px ${sans}`; g.textAlign = 'left'; g.fillText('drive 1.4 TB of 1.8 TB', 40, 588);
+  g.textAlign = 'right'; g.fillText('backup 03:00 ok', 920, 588);
+  g.fillStyle = '#1f2b33'; g.fillRect(40, 606, 880, 8);
+  g.fillStyle = '#3ecf6e'; g.fillRect(40, 606, 880 * .78, 8);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+function marqueeTexture() {
+  const c = document.createElement('canvas'); c.width = 640; c.height = 160;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 640, 0);
+  grad.addColorStop(0, '#2a1240'); grad.addColorStop(1, '#0f2a44');
+  g.fillStyle = grad; g.fillRect(0, 0, 640, 160);
+  g.font = '700 96px "Chakra Petch", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.shadowColor = '#ffb23f'; g.shadowBlur = 24; g.fillStyle = '#ffd36b'; g.fillText('MINI PI', 320, 84);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/* ---------- build kit ---------- */
+function kit(ctx) {
+  const root = new THREE.Group(), inside = new THREE.Group();
+  root.add(inside);
+  const k = { ...ctx, root, inside, shells: [], insides: [inside] };
+  k.shell = (mesh, parent = root) => { mesh.material = ctx.shellMat; k.shells.push(mesh); parent.add(mesh); return mesh; };
+  return k;
+}
+function profileShell(k, F, pts, radii, W, bev = 2.5) {
+  const m = new THREE.Mesh(extrude(roundedShape(pts, radii), W, bev));
+  m.rotation.y = Math.PI / 2;
+  m.position.set(-(W - 2 * bev) / 2, 0, F.D / 2);
+  return k.shell(m);
+}
+// A front-shape body (x right, y up, front face at z = 0, back at z = -T), leaned back and set on a foot.
+function leanedBody(k, shape, T, tiltDeg, footH) {
+  const body = new THREE.Group();
+  const mesh = new THREE.Mesh(extrude(shape, T, 3, 40));
+  mesh.geometry.translate(0, 0, -(T - 3));
+  k.shell(mesh, body);
+  body.rotation.x = -tiltDeg * Math.PI / 180;
+  k.root.add(body);
+  body.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(mesh);
+  body.position.y = footH - bb.min.y;
+  body.position.z = -(bb.min.z + bb.max.z) / 2;
+  body.updateMatrixWorld(true);
+  return body;
+}
+
+/* ---------- the ten designs ---------- */
+const DESIGNS = [
+  {
+    name: 'Mini Mac', tag: 'Your favourite, now fitted',
+    blurb: 'Upright with the screen up high and a chin below, like the 1984 Macintosh. The drive now stands at the back, so the box is taller than it is deep, like the real Mac.',
+    inside: 'Pi flat in the chin, drive standing up behind it, screen above.',
+    parts: '2 pieces', pros: ['The look you liked', 'Small footprint: 10 × 9 cm on the desk'], cons: ['Screen leans back only 8°'],
+    build(k) {
+      const W = 100, D = 92, H = 130, F = frame(D);
+      const P1 = [0, 0], P2 = [H * Math.tan(8 * Math.PI / 180), H];
+      profileShell(k, F, [P1, [D, 0], [D, H], P2], [4, 4, 8, 8], W);
+      const scr = mount(screenAssembly(k), onFace(F, P1, P2, .615)); k.root.add(scr);
+      const chin = mount(new THREE.Group(), onFace(F, P1, P2, .23));
+      chin.add(at(box(36, 3.4, 1.4, M.slot, .6), 18, 0, 0), at(box(5, 1.6, 1.2, M.led, .5), -30, 0, 0));
+      k.root.add(chin);
+      k.root.add(slots(F, [D, H], P2, [.2, .28, .36, .44, .52], 60, -1));
+      const pi = makePi(); pi.position.copy(F.at(36, WALL + 3)); pi.rotation.y = Math.PI; k.inside.add(pi);
+      const ssd = makeSSD(); ssd.rotation.x = -Math.PI / 2; ssd.position.copy(F.at(80, WALL + 8 + 65)); k.inside.add(ssd);
+      const sock = mount(powerSocket(k), onFace(F, [D, 0], [D, H], .1, 31, .05, -1)); k.root.add(sock);
+      wire(k, scr, pi, ssd, sock, { ssd: [F.at(76, 6, -20), F.at(56, 8, -44)], ribbon: [F.at(20, 34, 0)] });
+      return onFace(F, P1, P2, .5).tilt;
+    },
+  },
+  {
+    name: 'Retro TV', tag: '',
+    blurb: 'A 1970s portable TV on four little legs, with two knobs and rabbit-ear antennas on top.',
+    inside: 'Drive lying flat across the floor, Pi on top of it, screen in front.',
+    parts: '3 pieces + antennas', pros: ['Lots of charm', 'Low and stable'], cons: ['Wide: 14 cm', 'The antennas are only decoration'],
+    build(k) {
+      const W = 140, D = 100, LEG = 12, H = 96, F = frame(D);
+      const P1 = [0, LEG], P2 = [(H - LEG) * Math.tan(10 * Math.PI / 180), H];
+      profileShell(k, F, [P1, [D, LEG], [D, H], P2], [10, 10, 14, 14], W, 4);
+      [[-56, 14], [56, 14], [-56, 86], [56, 86]].forEach(([x, u]) => {
+        const leg = cyl(3, 4.5, LEG + 2, k.shellMat, 20); leg.position.copy(F.at(u, LEG / 2, x)); leg.rotation.z = x < 0 ? -.18 : .18; k.shell(leg);
+      });
+      const scr = mount(screenAssembly(k), onFace(F, P1, P2, .5, -17)); k.root.add(scr);
+      const panel = mount(new THREE.Group(), onFace(F, P1, P2, .5, 47));
+      [16, -6].forEach(y => {
+        const kn = cyl(8, 8.5, 6, M.black); kn.rotation.x = Math.PI / 2; kn.position.set(0, y, 3); panel.add(kn);
+        panel.add(at(box(1.4, 5, 1, M.chrome), 0, y + 4, 6.2));
+      });
+      [-20, -24, -28].forEach(y => panel.add(at(box(20, 1.6, 1.2, M.slot, .6), 0, y, 0)));
+      k.root.add(panel);
+      const ant = new THREE.Group(); ant.position.copy(F.at(60, H));
+      ant.add(new THREE.Mesh(new THREE.SphereGeometry(7, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), M.black));
+      [-.5, .5].forEach(a => {
+        const arm = new THREE.Group(); arm.rotation.set(-.12, 0, a);
+        const rod = cyl(.9, .9, 74, M.chrome, 10); rod.position.y = 37; arm.add(rod);
+        arm.add(at(new THREE.Mesh(new THREE.SphereGeometry(2, 12, 8), M.chrome), 0, 74, 0));
+        ant.add(arm);
+      });
+      k.root.add(ant);
+      k.root.add(slots(F, [D, H], P2, [.18, .26, .34, .42], 70, -1, 0));
+      const ssd = makeSSD(); ssd.rotation.y = Math.PI / 2; ssd.position.copy(F.at(61.6, LEG + WALL, 11.5)); k.inside.add(ssd);
+      const pi = makePi(); pi.rotation.y = Math.PI; pi.position.copy(F.at(68, LEG + WALL + 10, -21)); k.inside.add(pi);
+      const sock = mount(powerSocket(k), onFace(F, [D, LEG], [D, H], .2, -40, .05, -1)); k.root.add(sock);
+      wire(k, scr, pi, ssd, sock, { ssd: [F.at(60, LEG + 18, -62)] });
+      return onFace(F, P1, P2, .5).tilt;
+    },
+  },
+  {
+    name: 'Mini arcade', tag: '',
+    blurb: 'A tiny arcade cabinet: a glowing title on top, the screen tucked under it, and a joystick panel below.',
+    inside: 'Pi flat under the control panel, drive standing up at the back.',
+    parts: '3 pieces', pros: ['Big fun factor', 'Screen leans back 18°, easy to read'], cons: ['Tallest of the ten: 14.4 cm', 'Joystick and buttons are decoration (they could become real buttons later)'],
+    build(k) {
+      const W = 100, D = 92, F = frame(D);
+      const pts = [[6, 0], [D, 0], [D, 128], [76, 144], [20, 144], [20, 120], [30, 114], [10, 54], [0, 48], [0, 38], [6, 34]];
+      profileShell(k, F, pts, [2, 3, 4, 4, 3, 2, 2, 2, 2, 2, 2], W);
+      const scr = mount(screenAssembly(k), onFace(F, [10, 54], [30, 114], .5)); k.root.add(scr);
+      const mq = new THREE.Mesh(new THREE.PlaneGeometry(86, 20), new THREE.MeshBasicMaterial({ map: marqueeTexture(), toneMapped: false }));
+      k.root.add(mount(mq, onFace(F, [20, 120], [20, 144], .5, 0, .3)));
+      const cp = mount(new THREE.Group(), onFace(F, [0, 48], [10, 54], .5));
+      const shaft = cyl(1.4, 1.4, 12, M.black, 12); shaft.rotation.x = Math.PI / 2; shaft.position.set(-24, 0, 6); cp.add(shaft);
+      cp.add(at(new THREE.Mesh(new THREE.SphereGeometry(4.2, 20, 14), M.red), -24, 0, 12));
+      [[6, M.cyan], [18, M.amber], [30, M.red]].forEach(([x, m]) => { const b = cyl(3.6, 3.6, 2.4, m); b.rotation.x = Math.PI / 2; b.position.set(x, 0, 1); cp.add(b); });
+      k.root.add(cp);
+      k.root.add(slots(F, [D, 128], [76, 144], [.3, .5, .7], 60, 1));
+      const pi = makePi(); pi.rotation.y = Math.PI; pi.position.copy(F.at(38, WALL + 3)); k.inside.add(pi);
+      const ssd = makeSSD(); ssd.rotation.x = -Math.PI / 2; ssd.position.copy(F.at(80, WALL + 8 + 65)); k.inside.add(ssd);
+      const sock = mount(powerSocket(k), onFace(F, [D, 0], [D, 128], .1, 31, .05, -1)); k.root.add(sock);
+      wire(k, scr, pi, ssd, sock, { ssd: [F.at(76, 6, -20), F.at(56, 8, -44)], ribbon: [F.at(22, 36, 0)] });
+      return onFace(F, [10, 54], [30, 114], .5).tilt;
+    },
+  },
+  {
+    name: 'Photo frame', tag: '',
+    blurb: 'A thick picture frame leaning back on the desk. The parts sit in layers behind the screen.',
+    inside: 'Screen, then the Pi standing up behind it, then the drive at the back.',
+    parts: '2 pieces', pros: ['Smallest desk footprint', 'Calm, clean look'], cons: ['6 cm thick, so more of a block than a frame', 'The ribbon makes a tight fold at the bottom'],
+    build(k) {
+      const W = 130, F = frame(90);
+      const P1 = [0, 0], P2 = [25.5, 95];
+      profileShell(k, F, [P1, [64, 0], [89.5, 95], P2], [3, 6, 6, 6], W);
+      const face = onFace(F, P1, P2, .5);
+      const ringShape = rrShape(120, 88, 7); ringShape.holes.push(rrShape(92, 66, 3));
+      k.shell(mount(new THREE.Mesh(new THREE.ExtrudeGeometry(ringShape, { depth: 1.6, bevelEnabled: false, curveSegments: 10 })), face));
+      const pf = mount(new THREE.Group(), face); k.root.add(pf);
+      const scr = screenAssembly(k); pf.add(scr);
+      const pi = makePi(); pi.rotation.x = -Math.PI / 2; pi.position.set(10, 0, -SKIN - 25); pf.add(pi); k.insides.push(pi);
+      const sg = new THREE.Group(); sg.rotation.x = -Math.PI / 2; sg.position.set(11.5, 0, -SKIN - 45); pf.add(sg); k.insides.push(sg);
+      const ssd = makeSSD(); ssd.rotation.y = Math.PI / 2; sg.add(ssd);
+      const sock = mount(powerSocket(k), onFace(F, [64, 0], [89.5, 95], .16, 40, .05, -1)); k.root.add(sock);
+      k.root.updateMatrixWorld(true);
+      const L = (x, y, z) => pf.localToWorld(V(x, y, z));
+      wire(k, scr, pi, ssd, sock, { ribbon: [L(0, -38, -30), L(0, -40, -44), L(0, -34, -48)], ssd: [L(-58, -16, -47), L(0, -32, -46)] });
+      return face.tilt;
+    },
+  },
+  {
+    name: 'Tent', tag: '',
+    blurb: 'Both sides slope, like a little A-frame cabin. The screen is on the front slope, the air vents on the back one.',
+    inside: 'Drive flat on the floor, Pi on top of it.',
+    parts: '2 pieces', pros: ['Very stable', 'The back slope is a natural air vent'], cons: ['Screen leans back 22°, the most of the ten', 'Deep: 13 cm'],
+    build(k) {
+      const W = 100, D = 132, H = 88, F = frame(D), t = Math.tan(22 * Math.PI / 180);
+      const P1 = [0, 0], P2 = [H * t, H], B1 = [D, 0], B2 = [D - H * t, H];
+      profileShell(k, F, [P1, B1, B2, P2], [5, 5, 8, 8], W);
+      const scr = mount(screenAssembly(k), onFace(F, P1, P2, .58)); k.root.add(scr);
+      k.root.add(slots(F, B1, B2, [.35, .45, .55, .65, .75], 64, -1));
+      const ssd = makeSSD(); ssd.rotation.y = Math.PI; ssd.position.copy(F.at(75, WALL)); k.inside.add(ssd);
+      const pi = makePi(); pi.rotation.y = Math.PI; pi.position.copy(F.at(80, WALL + 10)); k.inside.add(pi);
+      const sock = mount(powerSocket(k), onFace(F, B1, B2, .14, 30, .05, -1)); k.root.add(sock);
+      wire(k, scr, pi, ssd, sock, { ssd: [F.at(14, 18, -40), F.at(50, 24, -46)] });
+      return onFace(F, P1, P2, .5).tilt;
+    },
+  },
+  {
+    name: 'Bubble', tag: '',
+    blurb: 'Soft and round like the 1998 iMac, with a carry handle cut into the top.',
+    inside: 'Drive flat on the floor, Pi on top, screen above them.',
+    parts: '2 pieces', pros: ['Friendly shape', 'Lots of air around the Pi'], cons: ['Round shapes print slower', 'One of the bigger boxes'],
+    build(k) {
+      const W = 110, D = 124, F = frame(D);
+      const P1 = [0, 0], P2 = [19.7, 112];
+      profileShell(k, F, [P1, [D, 0], [D, 44], [104, 102], P2], [6, 6, 36, 36, 14], W, 9);
+      const scr = mount(screenAssembly(k), onFace(F, P1, P2, .62)); k.root.add(scr);
+      k.root.add(mount(box(54, 12, 3, M.slot, 1.5), onFace(F, [104, 102], P2, .45, 0, 0, -1)));
+      const ssd = makeSSD(); ssd.rotation.y = Math.PI; ssd.position.copy(F.at(69, WALL)); k.inside.add(ssd);
+      const pi = makePi(); pi.rotation.y = Math.PI; pi.position.copy(F.at(80, WALL + 10)); k.inside.add(pi);
+      const sock = mount(powerSocket(k), onFace(F, [D, 0], [D, 44], .32, 30, .05, -1)); k.root.add(sock);
+      wire(k, scr, pi, ssd, sock, { ssd: [F.at(8, 16, -40), F.at(40, 24, -48)] });
+      return onFace(F, P1, P2, .5).tilt;
+    },
+  },
+  {
+    name: 'Radio', tag: '',
+    blurb: 'A wide 1950s table radio: speaker grille on the left, screen on the right.',
+    inside: 'Drive lying flat across the floor, Pi under the screen.',
+    parts: '2 pieces', pros: ['Low, fits under a monitor', 'The grille hides the air vents'], cons: ['Widest of the ten: 17.6 cm'],
+    build(k) {
+      const W = 176, D = 86, H = 96, F = frame(D);
+      const P1 = [0, 0], P2 = [H * Math.tan(10 * Math.PI / 180), H];
+      profileShell(k, F, [P1, [D, 0], [D, H], P2], [4, 4, 14, 8], W, 4);
+      const scr = mount(screenAssembly(k), onFace(F, P1, P2, .62, 40)); k.root.add(scr);
+      const gr = mount(new THREE.Group(), onFace(F, P1, P2, .6, -46));
+      gr.add(at(box(74, 50, .8, M.slot, 3), 0, 0, -.2));
+      for (let i = 0; i < 8; i++) gr.add(at(box(72, 2.4, 1.6, k.shellMat, .6), 0, -21 + i * 6, .4));
+      const dial = cyl(6, 6.5, 5, M.black); dial.rotation.x = Math.PI / 2; dial.position.set(0, -38, 2.5); gr.add(dial);
+      k.root.add(gr);
+      const ssd = makeSSD(); ssd.rotation.y = Math.PI / 2; ssd.position.copy(F.at(47.6, WALL, -12)); k.inside.add(ssd);
+      const pi = makePi(); pi.rotation.y = Math.PI; pi.position.copy(F.at(52, WALL + 10, 30)); k.inside.add(pi);
+      const sock = mount(powerSocket(k), onFace(F, [D, 0], [D, H], .15, -62, .05, -1)); k.root.add(sock);
+      wire(k, scr, pi, ssd, sock, { ssd: [F.at(30, 14, -86), F.at(30, 16, -40)] });
+      return onFace(F, P1, P2, .5).tilt;
+    },
+  },
+  {
+    name: 'Pill clock', tag: '',
+    blurb: 'A rounded bar that leans back on a small foot, like a modern alarm clock.',
+    inside: 'Screen, then the Pi standing up behind it, then the drive across the back.',
+    parts: '3 pieces', pros: ['Slim, modern look', 'Easy to read from the desk or a shelf'], cons: ['Needs its foot to stand', 'Tight fit for the drive at the rounded ends'],
+    build(k) {
+      const T = 64, tilt = 15;
+      const body = leanedBody(k, rrShape(150, 84, 30, 0, 42), T, tilt, 8);
+      k.shell(at(box(96, 8, 46, null, 3), 0, 4, -4));
+      const scr = at(screenAssembly(k), 0, 42, .05); body.add(scr);
+      [-1, 1].forEach(s => { for (let c = 0; c < 3; c++) for (let r = 0; r < 4; r++) { const d = cyl(1.3, 1.3, 1.2, M.slot, 10); d.rotation.x = Math.PI / 2; d.position.set(s * (52 + c * 6), 33 + r * 6, 0); body.add(d); } });
+      const pi = makePi(); pi.rotation.x = -Math.PI / 2; pi.position.set(10, 42, -SKIN - 25); body.add(pi); k.insides.push(pi);
+      const sg = new THREE.Group(); sg.rotation.x = -Math.PI / 2; sg.position.set(5, 42, -SKIN - 45); body.add(sg); k.insides.push(sg);
+      const ssd = makeSSD(); ssd.rotation.y = Math.PI / 2; sg.add(ssd);
+      const sock = powerSocket(k); sock.position.set(48, 22, -T - .05); sock.rotation.y = Math.PI; body.add(sock);
+      body.updateMatrixWorld(true);
+      const L = (x, y, z) => body.localToWorld(V(x, y, z));
+      wire(k, scr, pi, ssd, sock, { ribbon: [L(0, 10, -30), L(0, 8, -42), L(0, 12, -46)], ssd: [L(-66, 30, -46), L(-40, 74, -46), L(40, 76, -46)], pwr: [L(-10, 76, -50)] });
+      return tilt;
+    },
+  },
+  {
+    name: 'Cathedral', tag: '',
+    blurb: 'The arched shape of a 1930s cathedral radio, leaning back on a plinth, with three knobs under the screen.',
+    inside: 'Pi flat at the bottom, drive standing up across the back.',
+    parts: '3 pieces', pros: ['Classic and elegant', 'The arch frames the screen nicely'], cons: ['Large: 14 cm wide and 15 cm tall with its plinth'],
+    build(k) {
+      const T = 78, tilt = 8, half = 64, rectTop = 65;
+      const body = leanedBody(k, archShape(half, rectTop, 0), T, tilt, 10);
+      k.shell(at(box(142, 10, 92, null, 3), 0, 5, -2));
+      const mouldShape = archShape(half, rectTop, 6); mouldShape.holes.push(archShape(half, rectTop, 10));
+      k.shell(new THREE.Mesh(new THREE.ExtrudeGeometry(mouldShape, { depth: 1.6, bevelEnabled: false, curveSegments: 40 })), body);
+      const scr = at(screenAssembly(k), 0, 74, .05); body.add(scr);
+      [-30, 0, 30].forEach(x => { const kn = cyl(5.5, 6, 5, M.black); kn.rotation.x = Math.PI / 2; kn.position.set(x, 26, 2.5); body.add(kn); });
+      const pi = makePi(); pi.rotation.y = Math.PI; pi.position.set(0, WALL + 3, -SKIN - 30.5); body.add(pi); k.insides.push(pi);
+      const sg = new THREE.Group(); sg.rotation.x = -Math.PI / 2; sg.position.set(10.5, WALL + 36, -T + WALL + 9); body.add(sg); k.insides.push(sg);
+      const ssd = makeSSD(); ssd.rotation.y = Math.PI / 2; sg.add(ssd);
+      const sock = powerSocket(k); sock.position.set(-40, 82, -T - .05); sock.rotation.y = Math.PI; body.add(sock);
+      body.updateMatrixWorld(true);
+      const L = (x, y, z) => body.localToWorld(V(x, y, z));
+      wire(k, scr, pi, ssd, sock, { ribbon: [L(-4, 36, -26)], ssd: [L(-58, 24, -62), L(-50, 16, -40)], pwr: [L(-40, 60, -66), L(42, 26, -66)] });
+      return tilt;
+    },
+  },
+  {
+    name: 'Visor', tag: '',
+    blurb: 'Low and deep, with a sun visor over the screen, like an instrument on a ship.',
+    inside: 'Drive flat on the floor, Pi on top, screen under the visor.',
+    parts: '2 pieces', pros: ['The visor cuts glare from a window or lamp', 'Low and sturdy'], cons: ['Deep: 12.4 cm', 'The visor needs supports when printing'],
+    build(k) {
+      const W = 100, D = 124, F = frame(D);
+      const G = [8, 24], Fp = [25.7, 90];
+      profileShell(k, F, [[0, 0], [D, 0], [D, 82], [4, 100], [2, 94], Fp, G, [0, 18]], [4, 4, 6, 2, 2, 3, 3, 3], W);
+      const scr = mount(screenAssembly(k), onFace(F, G, Fp, .5)); k.root.add(scr);
+      k.root.add(slots(F, [D, 82], [4, 100], [.12, .19, .26, .33], 64, -1));
+      const ssd = makeSSD(); ssd.rotation.y = Math.PI; ssd.position.copy(F.at(69, WALL)); k.inside.add(ssd);
+      const pi = makePi(); pi.rotation.y = Math.PI; pi.position.copy(F.at(88, WALL + 10)); k.inside.add(pi);
+      const sock = mount(powerSocket(k), onFace(F, [D, 0], [D, 82], .17, 30, .05, -1)); k.root.add(sock);
+      wire(k, scr, pi, ssd, sock, { ssd: [F.at(8, 16, -40), F.at(50, 24, -46)] });
+      return onFace(F, G, Fp, .5).tilt;
+    },
+  },
+];
+
+/* ---------- renderer, scene, camera ---------- */
+const stage = document.getElementById('stage');
+const canvas = document.createElement('canvas');
+canvas.setAttribute('aria-label', 'Rotatable 3D model of the selected case');
+stage.prepend(canvas);
+
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+} catch (e) {
+  canvas.remove();
+  stage.insertAdjacentHTML('beforeend', '<div class="fail">This browser cannot show 3D models. Try Chrome or Firefox on a computer.</div>');
+}
+
+if (renderer) {
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+  const scene = new THREE.Scene();
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(renderer), .04).texture;
+  scene.environmentIntensity = .7;
+  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+  sun.position.set(-170, 280, 210); sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -180, right: 180, top: 180, bottom: -180, near: 10, far: 900 });
+  sun.shadow.radius = 6; sun.shadow.bias = -.0004;
+  scene.add(sun);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), new THREE.ShadowMaterial({ opacity: .16 }));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+
+  await document.fonts.ready;
+  const shellMat = new THREE.MeshStandardMaterial({ color: state.color, roughness: .62 });
+  const edgeMat = new THREE.LineBasicMaterial({ color: 0x5bb9c0, transparent: true, opacity: .55 });
+  const ctx = { shellMat, tex: screenTexture() };
+
+  const models = DESIGNS.map(d => {
+    const k = kit(ctx);
+    const tilt = d.build(k);
+    k.shells.forEach(s => {
+      s.castShadow = true;
+      const e = new THREE.LineSegments(new THREE.EdgesGeometry(s.geometry, 28), edgeMat);
+      e.visible = false; s.add(e); s.userData.edges = e;
+    });
+    k.root.updateMatrixWorld(true);
+    const bb = new THREE.Box3(); k.shells.forEach(s => bb.expandByObject(s));
+    const size = bb.getSize(V()), center = bb.getCenter(V());
+    k.root.visible = false; scene.add(k.root);
+    return { k, tilt, size, center, radius: size.length() / 2 };
+  });
+
+  const camera = new THREE.PerspectiveCamera(28, 4 / 3, 1, 6000);
+  const controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = true; controls.enablePan = false;
+  controls.maxPolarAngle = THREE.MathUtils.degToRad(88);
+  controls.autoRotateSpeed = .7;
+  controls.addEventListener('start', () => { controls.autoRotate = false; });
+
+  function frameModel(m, cam, aspect) {
+    const fitV = m.radius / Math.sin(THREE.MathUtils.degToRad(14));
+    const dist = fitV / Math.min(1, aspect * .95);
+    const target = V(m.center.x, m.center.y * .92, m.center.z);
+    cam.position.copy(target).add(new THREE.Vector3().setFromSphericalCoords(dist, THREE.MathUtils.degToRad(66), THREE.MathUtils.degToRad(32)));
+    cam.lookAt(target);
+    return { target, dist };
+  }
+
+  function applyLook() {
+    shellMat.color.set(state.color);
+    shellMat.transparent = state.xray; shellMat.opacity = state.xray ? .13 : 1; shellMat.depthWrite = !state.xray;
+    shellMat.needsUpdate = true;
+    models.forEach(m => {
+      m.k.shells.forEach(s => { s.userData.edges.visible = state.xray; s.castShadow = !state.xray; });
+      m.k.insides.forEach(g => { g.visible = state.xray; });
+    });
+  }
+
+  const cm = n => (n / 10).toFixed(1).replace('.0', '');
+  const sizeText = m => `${cm(m.size.x)} × ${cm(m.size.z)} × ${cm(m.size.y)}`;
+
+  // grid of cards with still pictures, rendered from the same renderer
+  const grid = document.getElementById('grid');
+  DESIGNS.forEach((d, i) => {
+    const b = document.createElement('button');
+    b.className = 'pick'; b.type = 'button'; b.id = `pick-${i}`;
+    b.innerHTML = `<div class="thumb"><img id="thumb-${i}" alt="${d.name} case"></div>
+      <div class="pick-text">
+        ${d.tag ? '<span class="fav">Your favourite</span>' : ''}
+        <span class="pick-name">${d.name}<span>${i + 1}</span></span>
+        <span class="pick-size">${sizeText(models[i])} cm · ${models[i].tilt}°</span>
+      </div>`;
+    b.addEventListener('click', () => {
+      select(i);
+      document.getElementById('feature').scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+    });
+    grid.appendChild(b);
+  });
+
+  const thumbCam = new THREE.PerspectiveCamera(28, 4 / 3, 1, 6000);
+  function renderThumbs() {
+    const keep = new THREE.Vector2(); renderer.getSize(keep);
+    const keepRatio = renderer.getPixelRatio();
+    renderer.setPixelRatio(1); renderer.setSize(560, 420, false);
+    models.forEach((m, i) => {
+      models.forEach(o => { o.k.root.visible = o === m; });
+      frameModel(m, thumbCam, 4 / 3);
+      renderer.render(scene, thumbCam);
+      document.getElementById(`thumb-${i}`).src = canvas.toDataURL('image/png');
+    });
+    renderer.setPixelRatio(keepRatio); renderer.setSize(keep.x, keep.y, false);
+    models.forEach((o, i) => { o.k.root.visible = i === state.current; });
+  }
+
+  function select(i) {
+    state.current = i;
+    const d = DESIGNS[i], m = models[i];
+    models.forEach((o, j) => { o.k.root.visible = j === i; });
+    document.querySelectorAll('.pick').forEach((p, j) => p.setAttribute('aria-current', String(j === i)));
+    document.getElementById('f-num').textContent = `Shape ${i + 1} of ${DESIGNS.length}`;
+    document.getElementById('f-name').textContent = d.name;
+    const tag = document.getElementById('f-tag'); tag.textContent = d.tag; tag.hidden = !d.tag;
+    document.getElementById('f-blurb').textContent = d.blurb;
+    document.getElementById('f-size').textContent = sizeText(m);
+    document.getElementById('f-tilt').textContent = `${m.tilt}° back`;
+    document.getElementById('f-parts').textContent = d.parts;
+    document.getElementById('f-inside').textContent = d.inside;
+    document.getElementById('f-pc').innerHTML = d.pros.map(p => `<li class="pro">${p}</li>`).join('') + d.cons.map(c => `<li class="con">${c}</li>`).join('');
+    const { target, dist } = frameModel(m, camera, camera.aspect);
+    controls.target.copy(target);
+    controls.minDistance = dist * .4; controls.maxDistance = dist * 1.8;
+    controls.autoRotate = !reduceMotion;
+    controls.update();
+  }
+
+  const resize = () => {
+    const w = stage.clientWidth, h = stage.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  };
+  new ResizeObserver(resize).observe(stage); resize();
+
+  document.getElementById('xray').addEventListener('change', e => {
+    state.xray = e.target.checked;
+    document.getElementById('legend').hidden = !state.xray;
+    applyLook(); renderThumbs();
+  });
+  document.querySelectorAll('.swatch').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('.swatch').forEach(o => o.setAttribute('aria-pressed', String(o === b)));
+    state.color = b.dataset.color;
+    applyLook(); renderThumbs();
+  }));
+
+  applyLook();
+  renderThumbs();
+  select(0);
+
+  let visible = true;
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; }).observe(stage);
+  (function loop() {
+    if (visible) { controls.update(); renderer.render(scene, camera); }
+    requestAnimationFrame(loop);
+  })();
+}
+</script>

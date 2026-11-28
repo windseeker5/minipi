@@ -1,0 +1,347 @@
+<title>Tiny Mac Case</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Silkscreen&family=Instrument+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a big 3D stage beside a narrow control column; the column drops under the stage on phones. */
+:root {
+  --bg: #e8e6df; --panel: #f4f3ee; --ink: #23221e; --muted: #6a675e; --line: #d3d0c6;
+  --accent: #a96d00; --stage: #dcd9cf; --chip: #ebe9e2;
+  --display: "Silkscreen", "Courier New", monospace;
+  --body: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #16171a; --panel: #1f2024; --ink: #ecebe5; --muted: #9b988f; --line: #34353b;
+  --accent: #ffb400; --stage: #1b1c20; --chip: #292a2f; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #16171a; --panel: #1f2024; --ink: #ecebe5; --muted: #9b988f; --line: #34353b;
+  --accent: #ffb400; --stage: #1b1c20; --chip: #292a2f; color-scheme: dark }
+
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 32px }
+.wrap { max-width: 1240px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px }
+h1 { font-family: var(--display); font-weight: 400; font-size: clamp(22px, 3.2vw, 30px); letter-spacing: .02em; margin: 0; text-wrap: balance }
+.sub { color: var(--muted); margin: 2px 0 0; max-width: 62ch }
+.dims { font-family: var(--mono); font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap }
+.dims b { color: var(--ink); font-weight: 500 }
+
+.main { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 16px; align-items: start }
+@media (max-width: 860px) { .main { grid-template-columns: minmax(0, 1fr) } }
+
+.stage { position: relative; background: var(--stage); border-radius: 10px; aspect-ratio: 4 / 3.2; max-width: 100%; overflow: hidden; min-height: 320px }
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab }
+.stage canvas:active { cursor: grabbing }
+.views { position: absolute; left: 10px; top: 10px; display: flex; flex-wrap: wrap; gap: 6px; z-index: 2 }
+.hint { position: absolute; right: 12px; bottom: 10px; font-size: 12px; color: var(--muted); z-index: 2; pointer-events: none }
+.msg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); padding: 24px; text-align: center }
+
+button.view { font: 500 12px/1 var(--body); color: var(--ink); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 6px; padding: 7px 10px; cursor: pointer }
+button.view:hover { border-color: var(--accent) }
+button:focus-visible, input:focus-visible, label.chip:focus-within { outline: 2px solid var(--accent); outline-offset: 2px }
+
+aside { display: flex; flex-direction: column; gap: 14px }
+.box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px }
+.box h2 { font: 600 12px/1.2 var(--body); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 }
+.ctrl { display: flex; flex-direction: column; gap: 6px }
+.ctrl .top { display: flex; justify-content: space-between; font-weight: 500 }
+.ctrl .top span:last-child { font-family: var(--mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums }
+input[type=range] { width: 100%; accent-color: var(--accent) }
+.switch { display: flex; align-items: center; gap: 10px; font-weight: 500; cursor: pointer }
+.switch input { width: 18px; height: 18px; accent-color: var(--accent) }
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px }
+label.chip { display: inline-flex; align-items: center; gap: 7px; background: var(--chip); border: 1px solid var(--line); border-radius: 999px;
+  padding: 5px 11px 5px 8px; font-size: 13px; cursor: pointer; user-select: none }
+label.chip input { position: absolute; opacity: 0; pointer-events: none }
+label.chip .dot { width: 11px; height: 11px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px rgba(0,0,0,.25) }
+label.chip:has(input:not(:checked)) { opacity: .45 }
+label.chip:has(input:not(:checked)) .dot { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted) }
+
+.parts { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none }
+.parts li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 2px 8px }
+.parts .n { font-family: var(--mono); font-size: 13px; color: var(--accent); padding-top: 1px }
+.parts .t { font-weight: 600 }
+.parts .d { grid-column: 2; color: var(--muted); font-size: 13.5px }
+.parts .mm { font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums }
+
+.check { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13.5px }
+.check li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: baseline; border-top: 1px solid var(--line); padding-top: 8px }
+.check li:first-child { border-top: 0; padding-top: 0 }
+.check .v { font-family: var(--mono); font-size: 12px; color: var(--accent); white-space: nowrap }
+.note { color: var(--muted); font-size: 13px; margin: 0 }
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Tiny Mac Case</h1>
+      <p class="sub">The miniesp32 clock in a little 1984 Mac. Turn it, take it apart, look through it, cut it open.</p>
+    </div>
+    <div class="dims"><b>60</b> wide · <b>84</b> tall · <b>70</b> deep <span>mm</span></div>
+  </header>
+
+  <div class="main">
+    <div class="stage" id="stage">
+      <div class="views" role="group" aria-label="Camera views">
+        <button class="view" data-view="three">¾ view</button>
+        <button class="view" data-view="front">Front</button>
+        <button class="view" data-view="side">Side</button>
+        <button class="view" data-view="back">Back</button>
+      </div>
+      <div class="hint">Drag to turn · scroll or pinch to zoom</div>
+    </div>
+
+    <aside>
+      <section class="box" aria-label="Look inside">
+        <h2>Look inside</h2>
+        <div class="ctrl">
+          <div class="top"><label for="explode">Take apart</label><span id="explodeVal">0 %</span></div>
+          <input type="range" id="explode" min="0" max="1" step="0.01" value="0">
+        </div>
+        <div class="ctrl">
+          <div class="top"><label for="cut">Cut open</label><span id="cutVal">whole</span></div>
+          <input type="range" id="cut" min="0" max="1" step="0.01" value="0">
+        </div>
+        <label class="switch" for="xray"><input type="checkbox" id="xray"> See through the plastic</label>
+      </section>
+
+      <section class="box" aria-label="Show or hide parts">
+        <h2>Show</h2>
+        <div class="chips" id="chips"></div>
+      </section>
+
+      <section class="box" aria-label="Printed parts">
+        <h2>What gets printed</h2>
+        <ol class="parts">
+          <li><span class="n">0</span><span class="t">Screen test piece</span>
+            <span class="d">Print this first, about 10-15 min. Just the screen corner of the front piece: the screen should click in and the picture should sit centred in the window. <span class="mm">50 × 43 × 20</span></span></li>
+          <li><span class="n">1</span><span class="t">Body</span>
+            <span class="d">The shell, about 1-1.5 h. Prints lying on its back, no supports. USB-C hole and air slots at the back. <span class="mm">60 × 84 × 69</span></span></li>
+          <li><span class="n">2</span><span class="t">Front piece</span>
+            <span class="d">Screen window and floppy slot, about 35 min. Prints face down. Four springy hooks clip the screen in; two snap hooks at the top click into the body. <span class="mm">60 × 79 × 27</span></span></li>
+          <li><span class="n">3</span><span class="t">Base plate</span>
+            <span class="d">The ESP32 sits on its 4 posts, wire plugs underneath. About 15 min, prints flat, posts up. <span class="mm">49 × 55 × 26</span></span></li>
+        </ol>
+        <p class="note">No screws show from outside. Swpeet kit, no nuts: 2 × M3 × 12 from underneath hold the front piece, 2 × M3 × 6 hold the base plate. Open the plain STL files in Bambu Studio: Bambu PLA Basic, 0.20 mm Standard, A1 mini. Files and README in minipi/projects/tiny-mac/print.</p>
+      </section>
+
+      <section class="box" aria-label="Sizes still to confirm">
+        <h2>Still guessed, the test prints will tell</h2>
+        <ul class="check">
+          <li><span>Screen thickness, glass to the back of the blue board</span><span class="v">4.2 mm</span></li>
+          <li><span>Where the picture sits on the glass</span><span class="v">1 mm right</span></li>
+          <li><span>ESP32 mounting holes, centre to centre</span><span class="v">47 × 24 mm</span></li>
+        </ul>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<script>/*PARTS_JS*/</script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+
+// STL files: x = right, y = back, z = up (mm). Scene: y = up, z = toward you.
+const S = window.TM_SCREEN, D = S.D, W = S.W, TILT = S.tilt * Math.PI / 180;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const stage = document.getElementById('stage');
+const canvas = document.createElement('canvas');
+canvas.setAttribute('aria-label', 'Rotatable 3D model of the tiny Mac case');
+stage.prepend(canvas);
+
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }); }
+catch (e) { canvas.remove(); stage.insertAdjacentHTML('beforeend', '<div class="msg">This browser cannot show 3D models.</div>'); }
+
+if (renderer) {
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.localClippingEnabled = true;
+  const scene = new THREE.Scene();
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(renderer), .04).texture;
+  scene.environmentIntensity = .75;
+  const sun = new THREE.DirectionalLight(0xffffff, 1.5);
+  sun.position.set(-90, 160, 120); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -120, right: 120, top: 120, bottom: -120, near: 10, far: 500 });
+  sun.shadow.radius = 5; sun.shadow.bias = -.0004;
+  scene.add(sun);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.ShadowMaterial({ opacity: .15 }));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+
+  // the cut: keeps everything left of the plane (x < constant)
+  const cutPlane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), W / 2 + 2);
+  const plastic = c => new THREE.MeshStandardMaterial({ color: c, roughness: .6, side: THREE.DoubleSide, clippingPlanes: [cutPlane] });
+  const solid = (c, r = .45, m = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
+  const shell = plastic(0xd2c8ad), plate = plastic(0x9b9483);
+  const edgeMat = new THREE.LineBasicMaterial({ color: 0xb87b00, transparent: true, opacity: .55, clippingPlanes: [cutPlane] });
+
+  // name, material, printed?, chip label, chip colour
+  const PARTS = [
+    ['body', shell, true, 'Body', '#d2c8ad'],
+    ['bezel', shell, true, 'Front piece', '#d2c8ad'],
+    ['sled', plate, true, 'Base plate', '#9b9483'],
+    ['ref-screen', solid(0x2a5fae), false, 'Screen', '#2a5fae'],
+    ['ref-esp32', solid(0x23272b, .5), false, 'ESP32', '#23272b'],
+    ['ref-pins', solid(0x111111), false, null],
+    ['ref-plugs', solid(0x7b4fd1, .55), false, 'Wire plugs', '#7b4fd1'],
+    ['ref-screws', solid(0xc9a227, .35, .6), false, 'Screws', '#c9a227'],
+    ['ref-cable', solid(0x1a1a1c, .7), false, 'USB-C cable', '#1a1a1c'],
+  ];
+  const groups = {};   // a group per part, so taking apart just moves the group
+  const loader = new STLLoader();
+  for (const [name, mat, printed] of PARTS) {
+    const g = new THREE.Group(); groups[name] = g; scene.add(g);
+    const data = window.TM_PARTS[name];
+    if (!data) continue;
+    const geo = loader.parse(Uint8Array.from(atob(data), c => c.charCodeAt(0)).buffer);
+    geo.rotateX(-Math.PI / 2); geo.translate(0, 0, D / 2); geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, mat); mesh.castShadow = true; mesh.receiveShadow = printed;
+    g.add(mesh); g.userData = { mesh, printed };
+    if (printed) {
+      const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 28), edgeMat);
+      e.visible = false; g.add(e); g.userData.edges = e;
+    }
+  }
+
+  // the picture on the screen: the clock, drawn on a canvas, placed exactly on the glass
+  const tex = (() => {
+    const c = document.createElement('canvas'); c.width = 560; c.height = 480;
+    const x = c.getContext('2d');
+    const draw = () => {
+      x.fillStyle = '#000'; x.fillRect(0, 0, 560, 480);
+      x.fillStyle = '#ffb400'; x.textAlign = 'center';
+      x.font = '500 190px "IBM Plex Mono", monospace'; x.fillText('17:42', 268, 215);
+      x.fillStyle = '#825a00'; x.font = '500 54px "IBM Plex Mono", monospace'; x.fillText('08', 520, 215);
+      x.fillStyle = '#464655'; x.fillRect(46, 240, 468, 6); x.fillStyle = '#825a00'; x.fillRect(46, 240, 70, 6);
+      x.fillStyle = '#fff'; x.font = '600 40px "Instrument Sans", sans-serif'; x.fillText('Thursday 26 November', 280, 315);
+      x.fillStyle = '#464655'; x.fillRect(30, 345, 500, 3);
+      x.textAlign = 'left'; x.fillStyle = '#00dcff'; x.font = '600 44px "Instrument Sans", sans-serif'; x.fillText('▲ 4.6 m', 34, 410);
+      x.textAlign = 'right'; x.fillStyle = '#fff'; x.fillText('-3°C', 526, 410);
+      x.textAlign = 'left'; x.fillStyle = '#9696aa'; x.font = '400 32px "Instrument Sans", sans-serif'; x.fillText('High 03:40', 34, 458);
+      x.textAlign = 'right'; x.fillStyle = '#5ae664'; x.fillText('S 2 kn', 526, 458);
+      t.needsUpdate = true;
+    };
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    draw(); document.fonts?.ready.then(draw);
+    return t;
+  })();
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(S.w, S.h),
+    new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+  const m = S.m;
+  const toWorld = new THREE.Matrix4().set(m[0][0], m[0][1], m[0][2], m[0][3], m[1][0], m[1][1], m[1][2], m[1][3], m[2][0], m[2][1], m[2][2], m[2][3], 0, 0, 0, 1);
+  glass.matrixAutoUpdate = false;
+  glass.matrix.copy(new THREE.Matrix4().makeTranslation(0, 0, D / 2))
+    .multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2)).multiply(toWorld)
+    .multiply(new THREE.Matrix4().makeTranslation(S.shift[0], S.shift[1], 0.12));
+  groups['ref-screen'].add(glass);
+
+  // chips to show or hide parts
+  const chips = document.getElementById('chips');
+  for (const [name, , , label, color] of PARTS) {
+    if (!label) continue;
+    const id = 'show-' + name;
+    chips.insertAdjacentHTML('beforeend', `<label class="chip" style="--c:${color}" for="${id}"><input type="checkbox" id="${id}" checked><span class="dot"></span>${label}</label>`);
+    document.getElementById(id).addEventListener('change', e => {
+      groups[name].visible = e.target.checked;
+      if (name === 'ref-esp32') groups['ref-pins'].visible = e.target.checked;
+      if (name === 'ref-screen') groups['ref-glass'] && (groups['ref-glass'].visible = e.target.checked);
+    });
+  }
+
+  // camera
+  const camera = new THREE.PerspectiveCamera(26, 1, 1, 3000);
+  const controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = true; controls.enablePan = false;
+  controls.maxPolarAngle = THREE.MathUtils.degToRad(89); controls.autoRotateSpeed = .7;
+  controls.autoRotate = !reduceMotion;
+  controls.addEventListener('start', () => { controls.autoRotate = false; });
+  const target = new THREE.Vector3(0, 40, 0);
+  controls.target.copy(target);
+  let dist = 330;
+  const resize = () => {
+    const w = stage.clientWidth, h = stage.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+    dist = 300 / Math.min(1, camera.aspect * .9);
+    controls.minDistance = dist * .3; controls.maxDistance = dist * 2.4;
+  };
+  new ResizeObserver(resize).observe(stage); resize();
+  const VIEWS = { three: [66, 32], front: [86, 0], side: [84, 90], back: [70, 180] };
+  let tween = null;
+  const setView = (key, instant) => {
+    controls.autoRotate = false;
+    controls.enableDamping = false; controls.update(); controls.enableDamping = true;
+    const [polar, az] = VIEWS[key];
+    const to = new THREE.Vector3().setFromSphericalCoords(dist, THREE.MathUtils.degToRad(polar), THREE.MathUtils.degToRad(az)).add(target);
+    if (instant || reduceMotion) { camera.position.copy(to); tween = null; return; }
+    tween = { from: camera.position.clone(), to, t: 0 };
+  };
+  setView('three', true);
+  document.querySelectorAll('button.view').forEach(b => b.addEventListener('click', () => { controls.autoRotate = false; setView(b.dataset.view); }));
+
+  // taking it apart: the front piece and screen come forward along the face, the base plate and
+  // ESP32 slide out the front underneath, the cable pulls out the back, the screws back off
+  const out = new THREE.Vector3(0, Math.sin(TILT), Math.cos(TILT));
+  const moves = {
+    bezel: out.clone().multiplyScalar(34).add(new THREE.Vector3(0, 4, 0)),
+    'ref-screen': out.clone().multiplyScalar(56).add(new THREE.Vector3(0, 4, 0)),
+    sled: new THREE.Vector3(0, 0, 62), 'ref-esp32': new THREE.Vector3(0, 16, 62), 'ref-pins': new THREE.Vector3(0, 16, 62),
+    'ref-plugs': new THREE.Vector3(0, 0, 62), 'ref-cable': new THREE.Vector3(0, 0, -30),
+  };
+  const explode = document.getElementById('explode'), explodeVal = document.getElementById('explodeVal');
+  const applyExplode = () => {
+    const t = +explode.value;
+    explodeVal.textContent = Math.round(t * 100) + ' %';
+    for (const [name, v] of Object.entries(moves)) groups[name].position.copy(v).multiplyScalar(t);
+    groups['ref-screws'].userData.mesh.material.opacity = 1 - Math.min(1, t * 3);
+    groups['ref-screws'].userData.mesh.material.transparent = t > 0;
+    groups['ref-screws'].userData.mesh.visible = t < .33 && document.getElementById('show-ref-screws').checked;
+  };
+  explode.addEventListener('input', applyExplode);
+
+  const cut = document.getElementById('cut'), cutVal = document.getElementById('cutVal');
+  cut.addEventListener('input', () => {
+    const t = +cut.value;
+    cutPlane.constant = W / 2 + 2 - t * (W / 2 + 2);
+    cutVal.textContent = t === 0 ? 'whole' : t >= .99 ? 'in half' : Math.round(t * 100) + ' %';
+  });
+
+  document.getElementById('xray').addEventListener('change', e => {
+    const x = e.target.checked;
+    for (const mat of [shell, plate]) { mat.transparent = x; mat.opacity = x ? .16 : 1; mat.depthWrite = !x; mat.needsUpdate = true; }
+    for (const g of Object.values(groups)) if (g.userData.printed) { g.userData.edges.visible = x; g.userData.mesh.castShadow = !x; }
+  });
+
+  const clock = new THREE.Clock();
+  renderer.setAnimationLoop(() => {
+    const dt = clock.getDelta();
+    if (tween) {
+      tween.t = Math.min(1, tween.t + dt * 1.8);
+      const k = 1 - Math.pow(1 - tween.t, 3);
+      const a = tween.from.clone().sub(target), b = tween.to.clone().sub(target);
+      const sa = new THREE.Spherical().setFromVector3(a), sb = new THREE.Spherical().setFromVector3(b);
+      let dth = sb.theta - sa.theta; if (dth > Math.PI) dth -= 2 * Math.PI; if (dth < -Math.PI) dth += 2 * Math.PI;
+      const s = new THREE.Spherical(sa.radius + (sb.radius - sa.radius) * k, sa.phi + (sb.phi - sa.phi) * k, sa.theta + dth * k);
+      camera.position.setFromSpherical(s).add(target);
+      if (tween.t >= 1) tween = null;
+    }
+    controls.update();
+    renderer.render(scene, camera);
+  });
+}
+</script>
