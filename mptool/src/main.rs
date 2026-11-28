@@ -10,6 +10,7 @@ mod run;
 mod screen;
 mod status;
 mod unpack;
+mod weather;
 
 use config::Config;
 use std::process::ExitCode;
