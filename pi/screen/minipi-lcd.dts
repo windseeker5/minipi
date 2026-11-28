@@ -28,7 +28,7 @@
 	display@0 {
 		compatible = "ilitek,ili9486";
 		reg = <0>;
-		spi-max-frequency = <16000000>;
+		spi-max-frequency = <32000000>;	/* 16 MHz gave ~6 fps; 32 MHz for video */
 		rotate = <270>;	/* upright in the case, with the ribbon leaving at the bottom edge */
 		bgr;			/* the panel takes blue first */
 		fps = <25>;
