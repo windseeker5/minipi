@@ -38,3 +38,8 @@ code the bash way in zsh. That pass was 20 of 20, and pass 2 was run again with 
 - GitGuardian flagged a password in commit 2d2044d: a made-up test login in `testing/build.sh`, usable only on the fake server.
   No real secret was on GitHub (compared against the real settings files). Fake or not, it shouldn't be in a public repo. The fake
   server's logins and app secrets are now random, made at build or seed time, and kept in `.state/`, which git ignores.
+- Read-only audit of the real server, then these fixes without touching it: the sudo check wrongly said yes when sudo wants a
+  password (now reads the rules, unit tests cover the real server's rules). The backup now also holds each customer's
+  `code_watermarks.json`, `MinipassWebSite/secrets/`, the email and DMARC reports, `~/.env` and `tools/*-nm.conf`. A restore puts
+  back a watermark only when it's lost, because the one on the server is always newer. The fake VPS now uses the real server's image
+  versions, docker-compose version and mail settings.

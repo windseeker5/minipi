@@ -129,6 +129,12 @@ impl Remote {
         Ok(())
     }
 
+    /// Is this on the server? Takes the same paths as `pull`, and a `*` is fine.
+    pub fn exists(&self, remote: &str) -> Result<bool> {
+        let path = self.rsync_path(remote);
+        Ok(!self.run(&format!("ls -d {path} >/dev/null 2>&1 && echo yes; true"))?.trim().is_empty())
+    }
+
     /// Copy a local file or folder to an absolute path on the server. Only restores do this.
     pub fn push(&self, local: &Path, remote: &str) -> Result<()> {
         let out = Command::new("rsync")

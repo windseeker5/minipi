@@ -1,6 +1,7 @@
 //! The little screen on the Pi (`mptool screen`), in a loop: the Minipass logo
 //! opens out from the middle and the tagline types itself (8 s), then the customers
-//! go by 5 per page (10 s a page), broken ones first in red, then a flip clock (20 s).
+//! go by 5 per page (10 s a page), broken ones first in red, then a flip clock (20 s),
+//! then the tide in Rimouski and the wind (8 s each, skipped while there's no internet).
 //! Draws straight into the screen's framebuffer (/dev/fbN, 16-bit RGB565). The pictures are
 //! laid out 240 px high; a taller screen (the 3.5", 480x320) gets them scaled up to fill it.
 
@@ -8,8 +9,9 @@ use crate::config::Config;
 use crate::menu::age_hours;
 use crate::monitor::Monitor;
 use crate::status::Status;
+use crate::weather::{self, Live};
 use anyhow::{bail, Context, Result};
-use chrono::Local;
+use chrono::{DateTime, Duration as Span, Local, Utc};
 use fontdue::{Font, FontSettings, Metrics};
 use std::cmp::Reverse;
 use std::collections::HashMap;
@@ -18,6 +20,7 @@ use std::io::{Seek, SeekFrom, Write};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// How long the logo stays up, its animation included.
@@ -30,6 +33,8 @@ const CLOCK_TIME: f32 = 20.0;
 const FLIP_TIME: f32 = 0.6;
 /// Frames a second while the logo moves: about what the screen can show.
 const FPS: f32 = 20.0;
+/// How long the tide and the wind pages stay up.
+const WEATHER_TIME: Duration = Duration::from_secs(8);
 const TAGLINE: &str = "customer recovery system";
 /// No finished backup for this long means a night was missed.
 const STALE_HOURS: i64 = 26;
@@ -72,11 +77,14 @@ const CARD_TOP: Rgb = (46, 46, 46);
 const CARD_BOTTOM: Rgb = (35, 35, 35);
 const PIN: Rgb = (8, 8, 8);
 const DATE: Rgb = (170, 170, 170);
+// The tide's water under its blue line.
+const WATER: Rgb = (28, 40, 72);
 
 pub fn run(cfg: &Config) -> Result<()> {
     let mut screen = Screen::find(cfg.screen_brightness)?;
     let mut ink = Ink::new()?;
     let mut f = Frame::new(screen.width as i32 * 240 / screen.height as i32, 240);
+    let live = weather::start();
     loop {
         let start = Instant::now();
         loop {
@@ -103,6 +111,7 @@ pub fn run(cfg: &Config) -> Result<()> {
         }
 
         show_clock(&mut screen, &mut f, &mut ink)?;
+        show_weather(&mut screen, &mut f, &mut ink, &live)?;
     }
 }
 
@@ -505,6 +514,189 @@ fn last_time(s: &Status) -> &str {
     }
 }
 
+// ── Tide and wind ────────────────────────────────────────────────────────────
+
+/// Draws one weather page; false (nothing drawn) when its data isn't there.
+type Page = fn(&mut Frame, &mut Ink, &Live, DateTime<Utc>) -> bool;
+
+/// The tide page, then the wind page, each only when its data is there.
+fn show_weather(screen: &mut Screen, f: &mut Frame, ink: &mut Ink, live: &Arc<Mutex<Live>>) -> Result<()> {
+    let pages: [Page; 2] = [draw_tide, draw_wind];
+    for draw in pages {
+        let start = Instant::now();
+        while start.elapsed() < WEATHER_TIME {
+            // Redrawn every second for the clock in the corner.
+            let now_live = live.lock().map(|l| l.clone()).unwrap_or_default();
+            if !draw(f, ink, &now_live, Utc::now()) {
+                break;
+            }
+            screen.show(f)?;
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    }
+    Ok(())
+}
+
+/// Top bar of the tide and wind pages: title in color, the place, the time on the right.
+fn weather_header(f: &mut Frame, ink: &mut Ink, title: &str, place: &str, color: Rgb) {
+    f.clear();
+    ink.draw(f, Face::Bold, title, 15, 10, 21, color, Align::Left);
+    let x = 10 + ink.width(Face::Bold, title, 15) + 7;
+    ink.draw(f, Face::Sans, place, 13, x, 21, DIM, Align::Left);
+    ink.draw(f, Face::Sans, &Local::now().format("%a %H:%M").to_string(), 14, f.w - 10, 20, FG, Align::Right);
+    f.rect(10, 31, f.w - 20, 1, LINE);
+}
+
+fn local_hhmm(t: DateTime<Utc>) -> String {
+    t.with_timezone(&Local).format("%H:%M").to_string()
+}
+
+/// The tide: the water from 4 hours ago to 20 hours ahead, each high and low with its
+/// time, a dotted line for now, then the level now and the next high and low.
+/// False (nothing drawn) when the tides aren't downloaded yet.
+fn draw_tide(f: &mut Frame, ink: &mut Ink, live: &Live, now: DateTime<Utc>) -> bool {
+    let tides = &live.tides;
+    let (Some(h_now), Some(h_soon)) = (weather::height_at(tides, now), weather::height_at(tides, now + Span::minutes(10)))
+    else {
+        return false;
+    };
+    weather_header(f, ink, "TIDE", "Rimouski", BAR);
+
+    let (gx0, gx1, gy0, gy1) = (10.0, (f.w - 10) as f32, 56.0, 150.0);
+    let (t0, t1) = (now - Span::hours(4), now + Span::hours(20));
+    let span = (t1 - t0).num_seconds() as f32;
+    let lo = tides.iter().map(|t| t.height).fold(f32::MAX, f32::min);
+    let hi = tides.iter().map(|t| t.height).fold(f32::MIN, f32::max).max(lo + 0.1);
+    let x_of = |t: DateTime<Utc>| gx0 + (t - t0).num_seconds() as f32 * (gx1 - gx0) / span;
+    let y_of = |h: f32| gy1 - (h - lo) / (hi - lo) * (gy1 - gy0);
+    let t_of = |x: f32| t0 + Span::seconds(((x - gx0) / (gx1 - gx0) * span) as i64);
+
+    // The water, then its line on top.
+    let mut line = Vec::new();
+    for x in gx0 as i32..=gx1 as i32 {
+        let Some(h) = weather::height_at(tides, t_of(x as f32 + 0.5)) else { continue };
+        let y = y_of(h);
+        f.rect(x, y.ceil() as i32, 1, gy1 as i32 - y.ceil() as i32, WATER);
+        f.blend(x, y.floor() as i32, WATER, ((y.ceil() - y) * 255.0) as u8);
+        line.push((x as f32 + 0.5, y));
+    }
+    for w in line.windows(2) {
+        f.line(w[0], w[1], 2.0, BAR);
+    }
+
+    // Hour marks every 6 hours.
+    let mut t = t0 - Span::seconds(t0.timestamp() % 3600) + Span::hours(1);
+    while t < t1 {
+        let hour: u32 = t.with_timezone(&Local).format("%H").to_string().parse().unwrap_or(1);
+        if hour.is_multiple_of(6) {
+            let x = x_of(t) as i32;
+            f.rect(x, gy1 as i32 + 1, 1, 4, DIM);
+            let label = format!("{hour:02}h");
+            ink.draw(f, Face::Sans, &label, 10, x - ink.width(Face::Sans, &label, 10) / 2, gy1 as i32 + 17, DIM, Align::Left);
+        }
+        t += Span::hours(1);
+    }
+
+    // Each high and low with its time.
+    for tide in tides.iter().filter(|t| t.when >= t0 && t.when <= t1) {
+        let label = local_hhmm(tide.when);
+        let w = ink.width(Face::Sans, &label, 10);
+        let x = (x_of(tide.when) as i32 - w / 2).clamp(gx0 as i32, gx1 as i32 - w);
+        ink.draw(f, Face::Sans, &label, 10, x, y_of(tide.height) as i32 - 6, WHITE, Align::Left);
+    }
+
+    // Now: a dotted line and a dot on the water.
+    let xn = x_of(now);
+    for y in (gy0 as i32 - 10..gy1 as i32).step_by(4) {
+        f.rect(xn as i32, y, 1, 2, WHITE);
+    }
+    f.disc(xn as i32 as f32 + 0.5, y_of(h_now), 4.0, WHITE);
+
+    // Under the graph: the level now and which way it goes, then the next high and low.
+    ink.draw(f, Face::Sans, "Now", 13, 10, 194, DIM, Align::Left);
+    let level = format!("{h_now:.1} m");
+    ink.draw(f, Face::Bold, &level, 17, 46, 194, BAR, Align::Left);
+    let xa = (46 + ink.width(Face::Bold, &level, 17) + 9) as f32;
+    let rising = h_soon > h_now;
+    let arrow = if rising { [(xa, 193.0), (xa + 11.0, 193.0), (xa + 5.5, 182.0)] } else { [(xa, 182.0), (xa + 11.0, 182.0), (xa + 5.5, 193.0)] };
+    f.triangle(arrow, BAR);
+    ink.draw(f, Face::Sans, if rising { "rising" } else { "falling" }, 13, xa as i32 + 17, 194, DIM, Align::Left);
+    if let Some(t) = weather::next(tides, now, true) {
+        ink.draw(f, Face::Sans, "High", 12, 10, 224, DIM, Align::Left);
+        ink.draw(f, Face::Bold, &format!("{}   {:.1} m", local_hhmm(t.when), t.height), 12, 42, 224, WHITE, Align::Left);
+    }
+    if let Some(t) = weather::next(tides, now, false) {
+        let text = format!("{}   {:.1} m", local_hhmm(t.when), t.height);
+        ink.draw(f, Face::Bold, &text, 12, f.w - 10, 224, WHITE, Align::Right);
+        let x = f.w - 10 - ink.width(Face::Bold, &text, 12) - 6;
+        ink.draw(f, Face::Sans, "Low", 12, x, 224, DIM, Align::Right);
+    }
+    true
+}
+
+/// The wind: a compass with an arrow blowing the way the wind goes, the speed in knots,
+/// the gusts, then the "feels like" temperature and the real one.
+/// False (nothing drawn) without a reading from the last 3 hours.
+fn draw_wind(f: &mut Frame, ink: &mut Ink, live: &Live, now: DateTime<Utc>) -> bool {
+    let Some(w) = live.wind.as_ref().filter(|w| now - w.measured < Span::hours(3) && (w.kmh.is_some() || w.feels.is_some()))
+    else {
+        return false;
+    };
+    weather_header(f, ink, "WIND", "Pointe-au-Père", OK);
+
+    // The compass.
+    let (cx, cy, r) = (80.0_f32, 132.0_f32, 62.0_f32);
+    f.ring(cx, cy, r, 2.0, LINE);
+    let at = |deg: f32, dist: f32| (cx + deg.to_radians().sin() * dist, cy - deg.to_radians().cos() * dist);
+    for a in (0..360).step_by(45) {
+        f.line(at(a as f32, r - 7.0), at(a as f32, r), 1.5, DIM);
+    }
+    for (i, letter) in ["N", "E", "S", "W"].iter().enumerate() {
+        let (x, y) = at(i as f32 * 90.0, r - 18.0);
+        let x = x as i32 - ink.width(Face::Bold, letter, 12) / 2;
+        ink.draw(f, Face::Bold, letter, 12, x, y as i32 + 5, if i == 0 { WHITE } else { DIM }, Align::Left);
+    }
+    // The arrow: its tail on the side the wind comes from, its head where it blows to.
+    if let Some(d) = w.dir {
+        let d = d as f32;
+        let tail = at(d, r - 26.0);
+        let tip = at(d + 180.0, r - 24.0);
+        let base = at(d + 180.0, r - 44.0);
+        let (s, c) = (d.to_radians().sin(), d.to_radians().cos());
+        f.line(tail, base, 5.0, OK);
+        f.triangle([(base.0 + c * 11.0, base.1 + s * 11.0), (base.0 - c * 11.0, base.1 - s * 11.0), tip], OK);
+        f.disc(tail.0, tail.1, 4.5, OK);
+    }
+
+    // The wind in numbers.
+    let xr = 168;
+    if let Some(kmh) = w.kmh {
+        let speed = weather::knots(kmh).to_string();
+        ink.draw(f, Face::Bold, &speed, 50, xr, 96, OK, Align::Left);
+        ink.draw(f, Face::Bold, "kn", 17, xr + ink.width(Face::Bold, &speed, 50) + 6, 96, OK, Align::Left);
+        if let Some(gust) = w.gust_kmh {
+            ink.draw(f, Face::Sans, &format!("gust {} kn", weather::knots(gust)), 14, xr, 119, WHITE, Align::Left);
+        }
+        if let Some(d) = w.dir {
+            ink.draw(f, Face::Sans, &format!("from {} {d}°", weather::compass(d)), 14, xr, 139, DIM, Align::Left);
+        }
+    }
+
+    // The temperature: the "ressenti" big, the real air temperature small.
+    if let (Some(feels), Some(temp)) = (w.feels, w.temp) {
+        ink.draw(f, Face::Sans, "feels like", 12, xr, 166, DIM, Align::Left);
+        let big = (feels.round() as i32).to_string();
+        ink.draw(f, Face::Bold, &big, 36, xr, 204, WHITE, Align::Left);
+        ink.draw(f, Face::Bold, "°C", 17, xr + ink.width(Face::Bold, &big, 36) + 4, 186, WHITE, Align::Left);
+        ink.draw(f, Face::Sans, &format!("air {temp:.1}°C"), 12, xr, 226, DIM, Align::Left);
+    }
+
+    // How fresh it is.
+    let minutes = (now - w.measured).num_minutes().max(0);
+    ink.draw(f, Face::Sans, &format!("measured {minutes} min ago"), 10, 10, 230, if minutes > 30 { BAD } else { DIM }, Align::Left);
+    true
+}
+
 // ── Letters and icons ────────────────────────────────────────────────────────
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -636,6 +828,57 @@ impl Frame {
         }
     }
 
+    /// Paints a shape with smooth edges: `dist` is how far a point is from its edge
+    /// (negative inside), checked for every pixel in the box x0,y0 to x1,y1.
+    fn shape(&mut self, (x0, y0, x1, y1): (f32, f32, f32, f32), color: Rgb, dist: impl Fn(f32, f32) -> f32) {
+        for y in y0.floor() as i32 - 1..=y1.ceil() as i32 + 1 {
+            for x in x0.floor() as i32 - 1..=x1.ceil() as i32 + 1 {
+                let a = (0.5 - dist(x as f32 + 0.5, y as f32 + 0.5)).clamp(0.0, 1.0);
+                if a > 0.0 {
+                    self.blend(x, y, color, (a * 255.0).round() as u8);
+                }
+            }
+        }
+    }
+
+    fn disc(&mut self, cx: f32, cy: f32, r: f32, color: Rgb) {
+        self.shape((cx - r, cy - r, cx + r, cy + r), color, |x, y| (x - cx).hypot(y - cy) - r);
+    }
+
+    /// A circle outline `w` thick.
+    fn ring(&mut self, cx: f32, cy: f32, r: f32, w: f32, color: Rgb) {
+        let o = r + w;
+        self.shape((cx - o, cy - o, cx + o, cy + o), color, |x, y| ((x - cx).hypot(y - cy) - r).abs() - w / 2.0);
+    }
+
+    /// A line `w` thick with round ends.
+    fn line(&mut self, a: (f32, f32), b: (f32, f32), w: f32, color: Rgb) {
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let len2 = (dx * dx + dy * dy).max(1e-6);
+        let bounds = (a.0.min(b.0) - w, a.1.min(b.1) - w, a.0.max(b.0) + w, a.1.max(b.1) + w);
+        self.shape(bounds, color, |x, y| {
+            let t = (((x - a.0) * dx + (y - a.1) * dy) / len2).clamp(0.0, 1.0);
+            (x - a.0 - t * dx).hypot(y - a.1 - t * dy) - w / 2.0
+        });
+    }
+
+    fn triangle(&mut self, p: [(f32, f32); 3], color: Rgb) {
+        // Which way round the corners go, so every edge's outside is on the same side.
+        let turn = ((p[1].0 - p[0].0) * (p[2].1 - p[0].1) - (p[1].1 - p[0].1) * (p[2].0 - p[0].0)).signum();
+        let edges: Vec<_> = (0..3)
+            .map(|i| {
+                let (a, b) = (p[i], p[(i + 1) % 3]);
+                let len = (b.0 - a.0).hypot(b.1 - a.1).max(1e-6);
+                (a, (b.1 - a.1) * turn / len, -(b.0 - a.0) * turn / len)
+            })
+            .collect();
+        let xs = p.map(|q| q.0);
+        let ys = p.map(|q| q.1);
+        let bounds = (xs.iter().copied().fold(f32::MAX, f32::min), ys.iter().copied().fold(f32::MAX, f32::min),
+                      xs.iter().copied().fold(f32::MIN, f32::max), ys.iter().copied().fold(f32::MIN, f32::max));
+        self.shape(bounds, color, |x, y| edges.iter().map(|(a, nx, ny)| (x - a.0) * nx + (y - a.1) * ny).fold(f32::MIN, f32::max));
+    }
+
     /// The colour at pixel x,y of a `w` by `h` screen showing this frame stretched to fill it,
     /// blended from the 4 nearest pixels so the letters stay smooth.
     fn sample(&self, x: usize, y: usize, w: usize, h: usize) -> Rgb {
@@ -745,4 +988,32 @@ impl Screen {
 
 fn read_sys(dir: &Path, file: &str) -> String {
     std::fs::read_to_string(dir.join(file)).unwrap_or_default().trim().to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Draws the tide and wind pages from the live data, as the 480x320 screen shows them,
+    /// into $SHOTS (PPM pictures). Needs the internet: `SHOTS=/tmp cargo test shots -- --ignored`.
+    #[test]
+    #[ignore]
+    fn shots() {
+        let dir = std::env::var("SHOTS").expect("set SHOTS to a folder");
+        let live = Live { tides: weather::fetch_tides().expect("tides"), wind: weather::fetch_wind() };
+        let mut ink = Ink::new().unwrap();
+        let mut f = Frame::new(360, 240);
+        let pages: [(&str, Page); 2] = [("tide", draw_tide), ("wind", draw_wind)];
+        for (name, draw) in pages {
+            assert!(draw(&mut f, &mut ink, &live, Utc::now()), "{name}: no data");
+            let mut ppm = b"P6\n480 320\n255\n".to_vec();
+            for y in 0..320 {
+                for x in 0..480 {
+                    let (r, g, b) = f.sample(x, y, 480, 320);
+                    ppm.extend([r, g, b]);
+                }
+            }
+            std::fs::write(format!("{dir}/{name}.ppm"), ppm).unwrap();
+        }
+    }
 }

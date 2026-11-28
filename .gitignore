@@ -7,3 +7,9 @@ RESTORE-PLAN.md
 
 # Browser logs
 .playwright-mcp/
+
+# The plan for finishing the restore
+FINISH-RESTORE.md
+
+# Python cache from the case scripts
+__pycache__/

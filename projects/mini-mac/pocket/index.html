@@ -1,0 +1,230 @@
+<title>Mini Mac Top Pocket</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+  /* Layout: a short intro, the case in 3D with a cup / tray switch, then the two options side by side */
+  :root {
+    --bg: #eceeea; --surface: #f7f8f5; --stage: #e1e4de; --fg: #1c211e; --muted: #5a645e;
+    --line: #d1d6cf; --accent: #1f6e74; --pick: #c4561f;
+    --display: "Chakra Petch", "Arial Narrow", system-ui, sans-serif;
+    --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #121614; --surface: #1a1f1c; --stage: #202622; --fg: #e6ebe7; --muted: #9aa49e;
+      --line: #2c342f; --accent: #5bb9c0; --pick: #f08a52; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #121614; --surface: #1a1f1c; --stage: #202622; --fg: #e6ebe7; --muted: #9aa49e;
+    --line: #2c342f; --accent: #5bb9c0; --pick: #f08a52; color-scheme: dark;
+  }
+  body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 15px; line-height: 1.5; }
+  .wrap {
+    max-width: 1280px; margin: 0 auto;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 36px 56px; display: grid; gap: 26px;
+  }
+  .eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0; }
+  h1 { font-family: var(--display); font-weight: 600; font-size: clamp(30px, 4.4vw, 46px); line-height: 1.05; margin: 0; text-wrap: balance; }
+  h2 { font-family: var(--display); font-weight: 600; font-size: 22px; margin: 0; }
+  header { display: grid; gap: 12px; max-width: 70ch; }
+  header p { margin: 0; color: var(--muted); font-size: 16px; }
+
+  .viewer { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .stage { position: relative; height: min(72vh, 640px); min-height: 400px; background: radial-gradient(120% 90% at 50% 18%, var(--surface), var(--stage)); cursor: grab; }
+  .stage:active { cursor: grabbing; }
+  .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .stage .hint { position: absolute; left: 14px; bottom: 12px; font: 400 11px var(--mono); color: var(--muted); pointer-events: none; }
+  .stage .msg { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--muted); }
+  .controls { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; pointer-events: none; z-index: 1; }
+  .controls > * { pointer-events: auto; }
+  .seg { display: inline-flex; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
+  .seg button { font: 600 14px var(--body); color: var(--muted); background: none; border: 0; border-radius: 999px; padding: 6px 16px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: var(--surface); }
+  .seg button:focus-visible, .toggle input:focus-visible + .knob { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .toggle { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; position: relative; font: 500 14px var(--body); color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px 6px 7px; }
+  .toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .knob { width: 34px; height: 20px; border-radius: 999px; background: var(--line); position: relative; transition: background .2s; flex: none; }
+  .knob::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--surface); transition: transform .2s; box-shadow: 0 1px 2px rgb(0 0 0 / .25); }
+  .toggle input:checked + .knob { background: var(--accent); }
+  .toggle input:checked + .knob::after { transform: translateX(14px); }
+
+  .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; display: grid; gap: 10px; align-content: start; min-width: 0; transition: border-color .2s; }
+  .card.on { border-color: var(--accent); }
+  .card p { margin: 0; }
+  .size { font: 500 13px var(--mono); color: var(--accent); font-variant-numeric: tabular-nums; }
+  ul.plain { margin: 0; padding-left: 20px; display: grid; gap: 5px; font-size: 14px; }
+  .note { color: var(--muted); font-size: 14px; max-width: 80ch; margin: 0; }
+  @media (max-width: 760px) { .cols { grid-template-columns: 1fr; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Mini Pi · Mini Mac case · idea</p>
+    <h1>A pocket in the top</h1>
+    <p>The case has empty space above the Pi and behind the screen. Sinking a pocket into the top turns it into desk storage. It stays part of the body, so there is nothing extra to print. The big pocket is the new one; the two small ones are there to compare.</p>
+  </header>
+
+  <section class="viewer" aria-label="3D view of the case with a pocket in the top">
+    <div class="stage" id="stage">
+      <div class="controls">
+        <div class="seg" role="group" aria-label="Pocket version">
+          <button type="button" id="b-big" aria-pressed="true">Big pocket</button>
+          <button type="button" id="b-cup" aria-pressed="false">Pen cup</button>
+          <button type="button" id="b-tray" aria-pressed="false">Tray</button>
+        </div>
+        <label class="toggle" for="xray"><input type="checkbox" id="xray"><span class="knob" aria-hidden="true"></span>See inside</label>
+      </div>
+      <span class="hint">drag to turn · scroll to zoom · real model, real sizes</span>
+    </div>
+  </section>
+
+  <section class="card on" id="c-big" aria-labelledby="t-big">
+    <h2 id="t-big">Big pocket</h2>
+    <p class="size">100 × 76 mm tray, 50 mm deep · pen well 34 × 36 mm, 95 mm deep</p>
+    <ul class="plain">
+      <li>The tray takes USB sticks, earbuds in their case, a lip balm, keys</li>
+      <li>The well in the back corner holds 6 to 8 pens standing up</li>
+      <li>As big as the case allows: wall to wall, from just behind the screen to the sloped back corner. The tray stops 5 cm down to leave the screen's cable room below.</li>
+    </ul>
+  </section>
+  <div class="cols">
+    <section class="card" id="c-cup" aria-labelledby="t-cup">
+      <h2 id="t-cup">Pen cup</h2>
+      <p class="size">40 × 30 mm opening · 70 mm deep</p>
+      <ul class="plain">
+        <li>Holds about 8 pens or pencils standing up, plus scissors</li>
+        <li>Sits behind the screen, above the Pi, with room to spare around both</li>
+        <li>Pens stick up behind the Mac like a little desk organizer</li>
+      </ul>
+    </section>
+    <section class="card" id="c-tray" aria-labelledby="t-tray">
+      <h2 id="t-tray">Tray</h2>
+      <p class="size">80 × 52 mm opening · 25 mm deep</p>
+      <ul class="plain">
+        <li>For small things: USB sticks, earbuds, paper clips, a lip balm</li>
+        <li>Shallow, so nothing sticks out and the Mac shape stays clean</li>
+        <li>Where the real 1984 Mac had its carry handle</li>
+      </ul>
+    </section>
+  </div>
+  <p class="note">Either one replaces the top vent slot (the back and side vents stay), prints without supports, and adds only a few minutes to the print.</p>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+
+// The STL files use x = right, y = back, z = up (mm). The scene uses y = up, z = toward you.
+const D = 128;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const stage = document.getElementById('stage');
+const canvas = document.createElement('canvas');
+canvas.setAttribute('aria-label', 'Rotatable 3D model of the Mini Mac with a pocket in its top');
+stage.prepend(canvas);
+
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }); }
+catch (e) { canvas.remove(); stage.insertAdjacentHTML('beforeend', '<div class="msg">This browser cannot show 3D models.</div>'); }
+
+if (renderer) {
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
+  const scene = new THREE.Scene();
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(renderer), .04).texture;
+  scene.environmentIntensity = .7;
+  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+  sun.position.set(-170, 300, 210); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -240, right: 240, top: 240, bottom: -240, near: 10, far: 900 });
+  sun.shadow.radius = 6; sun.shadow.bias = -.0004;
+  scene.add(sun);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), new THREE.ShadowMaterial({ opacity: .16 }));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+
+  const shellMat = new THREE.MeshStandardMaterial({ color: 0xcfc2a0, roughness: .62 });
+  const edgeMat = new THREE.LineBasicMaterial({ color: 0x5bb9c0, transparent: true, opacity: .5 });
+  const mat = c => new THREE.MeshStandardMaterial({ color: c, roughness: .5 });
+  const PARTS = [
+    ['body-big', shellMat, true], ['items-big', mat(0xc4561f), false], ['body-cup', shellMat, true], ['body-tray', shellMat, true], ['bezel', shellMat, true],
+    ['items-cup', mat(0xc4561f), false], ['items-tray', mat(0x2c63b8), false],
+    ['ref-pi', mat(0x2f8a4c), false], ['ref-screen', mat(0x2c63b8), false], ['ref-drive', mat(0x4a4f57), false], ['ref-plug', mat(0x17181a), false],
+  ];
+  const loader = new STLLoader();
+  const meshes = {};
+  stage.insertAdjacentHTML('beforeend', '<div class="msg" id="loading">Loading the model…</div>');
+  try {
+    await Promise.all(PARTS.map(async ([name, m, printed]) => {
+      const geo = await loader.loadAsync(`parts/${name}.txt`);
+      geo.rotateX(-Math.PI / 2); geo.translate(0, 0, D / 2); geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, m);
+      mesh.castShadow = true; mesh.userData.printed = printed;
+      if (printed) {
+        const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), edgeMat);
+        e.visible = false; mesh.add(e); mesh.userData.edges = e;
+      }
+      meshes[name] = mesh; scene.add(mesh);
+    }));
+    document.getElementById('loading').remove();
+  } catch (e) {
+    document.getElementById('loading').textContent = 'The 3D model could not load here.';
+  }
+
+  const camera = new THREE.PerspectiveCamera(28, 1, 1, 6000);
+  const controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = true; controls.enablePan = false;
+  controls.maxPolarAngle = THREE.MathUtils.degToRad(88); controls.autoRotateSpeed = .6;
+  controls.autoRotate = !reduceMotion;
+  controls.addEventListener('start', () => { controls.autoRotate = false; });
+  const target = new THREE.Vector3(0, 90, 0);
+  controls.target.copy(target);
+  const resize = () => {
+    const w = stage.clientWidth, h = stage.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  };
+  new ResizeObserver(resize).observe(stage); resize();
+  const dist = 150 / Math.sin(THREE.MathUtils.degToRad(14)) / Math.min(1, camera.aspect * .95);
+  camera.position.copy(target).add(new THREE.Vector3().setFromSphericalCoords(dist, THREE.MathUtils.degToRad(52), THREE.MathUtils.degToRad(-38)));
+  controls.minDistance = dist * .3; controls.maxDistance = dist * 2.2;
+
+  const show = kind => {
+    for (const k of ['big', 'cup', 'tray']) {
+      const on = k === kind;
+      if (meshes[`body-${k}`]) meshes[`body-${k}`].visible = on;
+      if (meshes[`items-${k}`]) meshes[`items-${k}`].visible = on;
+      document.getElementById(`b-${k}`).setAttribute('aria-pressed', on);
+      document.getElementById(`c-${k}`).classList.toggle('on', on);
+    }
+  };
+  document.getElementById('b-big').addEventListener('click', () => show('big'));
+  document.getElementById('b-cup').addEventListener('click', () => show('cup'));
+  document.getElementById('b-tray').addEventListener('click', () => show('tray'));
+  show('big');
+
+  const applyLook = x => {
+    shellMat.transparent = x; shellMat.opacity = x ? .14 : 1; shellMat.depthWrite = !x; shellMat.needsUpdate = true;
+    Object.values(meshes).forEach(m => { if (m.userData.printed) { m.userData.edges.visible = x; m.castShadow = !x; } });
+  };
+  document.getElementById('xray').addEventListener('change', e => applyLook(e.target.checked));
+
+  (function loop() {
+    controls.update(); renderer.render(scene, camera);
+    requestAnimationFrame(loop);
+  })();
+}
+</script>

@@ -9,7 +9,7 @@ systemctl stop minipass-web 2>/dev/null || true
 for name in $(docker ps -aq); do docker rm -f "$name" >/dev/null 2>&1; done
 docker network rm minipass_env_proxy >/dev/null 2>&1 || true
 pkill -u "$ME" -f '[m]ptool' 2>/dev/null || true
-rm -rf "$BASE" /home/kdresdell/mptool-undo /home/kdresdell/.mailpass /tmp/mptool.* /etc/systemd/system/minipass-web.service
+rm -rf "$BASE" /home/kdresdell/mptool-undo /home/kdresdell/.mailpass /home/kdresdell/.env /home/kdresdell/logs /tmp/mptool.* /etc/systemd/system/minipass-web.service
 crontab -u "$ME" -r 2>/dev/null || true
 
 tar --numeric-owner -xpf "$CLEAN/home.tar" -C /home/kdresdell

@@ -587,8 +587,20 @@ fn customer_url(cfg: &Config, c: &str) -> String {
     cfg.monitor_url.replace("{customer}", c)
 }
 
+/// The things to send that an older night, or a smaller server, may not have.
+fn only_existing(list: Vec<(PathBuf, String)>) -> Vec<(PathBuf, String)> {
+    list.into_iter().filter(|(path, _)| path.exists()).collect()
+}
+
 fn customer_part(cfg: &Config, night: &Path, c: &str, rollback: bool) -> Part {
     let dir = night.join("customers").join(c);
+    let mut send = vec![
+        (dir.join("minipass.db"), "minipass.db".to_string()),
+        (dir.join("uploads/"), "uploads/".to_string()),
+        (dir.join(".env"), "env".to_string()),
+        (dir.join("docker-compose.yml"), "docker-compose.yml".to_string()),
+    ];
+    send.extend(only_existing(vec![(dir.join("code_watermarks.json"), "code_watermarks.json".to_string())]));
     Part {
         id: format!("customer-{c}"),
         label: format!("Customer {c}"),
@@ -600,12 +612,7 @@ fn customer_part(cfg: &Config, night: &Path, c: &str, rollback: bool) -> Part {
             ("EXPECT", cfg.monitor_expect.clone()),
         ],
         body: BODY_CUSTOMER,
-        send: vec![
-            (dir.join("minipass.db"), "minipass.db".into()),
-            (dir.join("uploads/"), "uploads/".into()),
-            (dir.join(".env"), "env".into()),
-            (dir.join("docker-compose.yml"), "docker-compose.yml".into()),
-        ],
+        send,
         saves: vec![format!("deployed/{c}/app/instance"), format!("deployed/{c}/app/static/uploads")],
         rollback,
         sudo: vec![],
@@ -682,16 +689,22 @@ fn mail_full_part(night: &Path, tmp: &Path) -> Result<Part> {
 
 fn website_part(cfg: &Config, night: &Path, rollback: bool) -> Part {
     let dir = night.join("website");
+    let mut send = vec![
+        (dir.join("customers.db"), "customers.db".to_string()),
+        (dir.join("monitoring.db"), "monitoring.db".to_string()),
+        (dir.join(".env"), "env".to_string()),
+    ];
+    send.extend(only_existing(vec![
+        (dir.join("secrets/"), "secrets/".to_string()),
+        (dir.join("reports/"), "reports/".to_string()),
+        (dir.join("dmarc_reports/"), "dmarc_reports/".to_string()),
+    ]));
     Part {
         id: "website".into(),
         label: "Website".into(),
         vars: vec![("URL", cfg.website_url.clone()), ("EXPECT", cfg.website_expect.clone())],
         body: BODY_WEBSITE,
-        send: vec![
-            (dir.join("customers.db"), "customers.db".into()),
-            (dir.join("monitoring.db"), "monitoring.db".into()),
-            (dir.join(".env"), "env".into()),
-        ],
+        send,
         saves: vec!["MinipassWebSite/customers.db".into(), "email_monitoring/monitoring.db".into()],
         rollback,
         sudo: vec!["systemctl restart minipass-web".into()],
@@ -703,6 +716,21 @@ fn server_part(cfg: &Config, night: &Path, remote: &Remote, blank: bool) -> Part
     let saved = std::fs::read_to_string(dir.join("minipass-web.service")).unwrap_or_default();
     let live = remote.run(&format!("cat {SERVICE_FILE} 2>/dev/null; true")).unwrap_or_default();
     let mut sudo = vec![];
+    let mut send = vec![
+        (dir.join(".env"), "env".to_string()),
+        (dir.join("mailserver.env"), "mailserver.env".to_string()),
+        (dir.join("docker-compose.yml"), "docker-compose.yml".to_string()),
+        (dir.join("nginx/"), "nginx/".to_string()),
+        (dir.join("vhost.d/"), "vhost.d/".to_string()),
+        (dir.join("certs.tar"), "certs.tar".to_string()),
+        (dir.join(".mailpass"), "mailpass".to_string()),
+        (dir.join("minipass-web.service"), "minipass-web.service".to_string()),
+        (dir.join("crontab.txt"), "crontab.txt".to_string()),
+    ];
+    send.extend(only_existing(vec![
+        (dir.join("home.env"), "home.env".to_string()),
+        (dir.join("tools/"), "tools/".to_string()),
+    ]));
     if saved != live {
         sudo.push(format!("install -m 644 -o root -g root $STAGE/minipass-web.service {SERVICE_FILE}"));
         sudo.push("systemctl daemon-reload".into());
@@ -720,17 +748,7 @@ fn server_part(cfg: &Config, night: &Path, remote: &Remote, blank: bool) -> Part
             ("BLANK", if blank { "1" } else { "0" }.to_string()),
         ],
         body: BODY_SERVER,
-        send: vec![
-            (dir.join(".env"), "env".into()),
-            (dir.join("mailserver.env"), "mailserver.env".into()),
-            (dir.join("docker-compose.yml"), "docker-compose.yml".into()),
-            (dir.join("nginx/"), "nginx/".into()),
-            (dir.join("vhost.d/"), "vhost.d/".into()),
-            (dir.join("certs.tar"), "certs.tar".into()),
-            (dir.join(".mailpass"), "mailpass".into()),
-            (dir.join("minipass-web.service"), "minipass-web.service".into()),
-            (dir.join("crontab.txt"), "crontab.txt".into()),
-        ],
+        send,
         saves: vec!["nginx".into(), "vhost.d".into(), "certs".into(), "acme".into()],
         rollback: !blank,
         sudo,
@@ -766,11 +784,58 @@ fn check_disk(remote: &Remote, home: &str, part: &Part) -> Result<()> {
     Ok(())
 }
 
+/// Does this `sudo -l` listing let the command run without a password? The tool can't type one.
+/// `sudo -n -l <command>` isn't enough: it says yes even when running it would ask for a password.
+pub fn sudo_allows(listing: &str, cmd: &str) -> bool {
+    let (program, args) = cmd.split_once(' ').unwrap_or((cmd, ""));
+    let program = program.rsplit('/').next().unwrap_or(program);
+    listing.lines().any(|line| {
+        let Some((_, rules)) = line.split_once("NOPASSWD:") else { return false };
+        for rule in rules.split(", ") {
+            let rule = rule.trim();
+            if rule.contains("PASSWD:") {
+                return false; // the rules from here on need a password
+            }
+            if rule == "ALL" {
+                return true;
+            }
+            let (allowed, allowed_args) = rule.split_once(' ').unwrap_or((rule, ""));
+            let same_program = allowed.rsplit('/').next() == Some(program);
+            if same_program && (allowed_args.is_empty() || wildcard(allowed_args, args)) {
+                return true;
+            }
+        }
+        false
+    })
+}
+
+/// A `*` in a sudo rule stands for anything except a slash.
+fn wildcard(pattern: &str, text: &str) -> bool {
+    match pattern.split_once('*') {
+        None => pattern == text,
+        Some((before, after)) => text.strip_prefix(before).is_some_and(|rest| {
+            let stop = rest.find('/').unwrap_or(rest.len());
+            (0..=stop).filter(|i| rest.is_char_boundary(*i)).any(|i| wildcard(after, &rest[i..]))
+        }),
+    }
+}
+
 fn check_sudo(remote: &Remote, stage: &str, part: &Part) -> Result<()> {
+    if part.sudo.is_empty() {
+        return Ok(());
+    }
+    let listing = remote.run("sudo -n -l 2>/dev/null; true")?;
+    let user = remote.run("id -un")?;
     for cmd in &part.sudo {
         let cmd = cmd.replace("$STAGE", stage);
-        if remote.run(&format!("sudo -n -l {cmd} >/dev/null 2>&1")).is_err() {
-            bail!("sudo isn't allowed on the server for: {cmd}. Nothing was changed. Allow it with visudo, then run this again.");
+        if !sudo_allows(&listing, &cmd) {
+            // Each restore has its own folder, so the rule has to fit any of them.
+            let folder = stage.rsplit_once('/').map_or(stage, |(parent, _)| parent);
+            bail!(
+                "sudo needs a password on the server for: {cmd}. Nothing was changed. Add this with `sudo visudo`, then run this again:\n{} ALL=(root) NOPASSWD: /usr/bin/{}",
+                user.trim(),
+                cmd.replace(stage, &format!("{folder}/*"))
+            );
         }
     }
     Ok(())
@@ -1355,6 +1420,11 @@ part_put() {
         cp -a "$P/uploads" app/static/uploads
         cp "$P/env" app/.env
         cp "$P/docker-compose.yml" docker-compose.yml
+        # A watermark on the server is always the newer one, so only a lost one comes back.
+        if [ -f "$P/code_watermarks.json" ] && [ ! -e app/instance/code_watermarks.json ]; then
+            cp "$P/code_watermarks.json" app/instance/code_watermarks.json
+            touch "$STAGE/watermark-added"
+        fi
         chown -R 1000:1000 app/instance app/static/uploads app/.env docker-compose.yml' || return 1
     if [ -f "$STAGE/fresh" ]; then
         echo "Building the app"
@@ -1375,7 +1445,7 @@ part_unput() {
         docker ps -aq --filter "label=com.docker.compose.project=$C" | xargs -r docker rm -f >/dev/null
         as_root 'rm -rf "$BASE/deployed/$C"; mkdir -p "$BASE/deployed/$C"' || return 1
     else
-        as_root 'cd "$BASE/deployed/$C"; rm -rf app/instance/minipass.db app/instance/minipass.db-wal app/instance/minipass.db-shm app/static/uploads app/.env docker-compose.yml' || return 1
+        as_root 'cd "$BASE/deployed/$C"; rm -rf app/instance/minipass.db app/instance/minipass.db-wal app/instance/minipass.db-shm app/static/uploads app/.env docker-compose.yml; [ ! -f "$STAGE/watermark-added" ] || rm -f app/instance/code_watermarks.json' || return 1
     fi
     as_root 'set -e; cd "$BASE/deployed/$C"; tar --numeric-owner -xpf "$STAGE/undo.tar"; chown "$ME" .; [ -n "$(ls -A .)" ] || rmdir "$BASE/deployed/$C"'
 }
@@ -1518,12 +1588,13 @@ part_check() { mail_check; }
 const BODY_WEBSITE: &str = r#"
 W="$BASE/MinipassWebSite"
 DBS="MinipassWebSite/customers.db MinipassWebSite/customers.db-wal MinipassWebSite/customers.db-shm email_monitoring/monitoring.db email_monitoring/monitoring.db-wal email_monitoring/monitoring.db-shm"
-export DBS; EXPORTS="$EXPORTS DBS"
+EXTRA="MinipassWebSite/secrets email_monitoring/reports email_monitoring/dmarc_reports"
+export DBS EXTRA; EXPORTS="$EXPORTS DBS EXTRA"
 part_stop() { :; }
 part_save() {
     as_root '
         set -e; cd "$BASE"; L=""
-        for f in $DBS MinipassWebSite/.env; do [ -e "$f" ] && L="$L $f"; done
+        for f in $DBS MinipassWebSite/.env $EXTRA; do [ -e "$f" ] && L="$L $f"; done
         if [ -n "$L" ]; then tar -cf "$STAGE/undo.tar" $L; else head -c 1024 /dev/zero > "$STAGE/undo.tar"; fi
         chown "$ME" "$STAGE/undo.tar"'
 }
@@ -1546,7 +1617,12 @@ part_put() {
         cp "$P/monitoring.db" email_monitoring/monitoring.db.new
         mv -f email_monitoring/monitoring.db.new email_monitoring/monitoring.db
         cp "$P/env" MinipassWebSite/.env
-        chown "$ME" MinipassWebSite/customers.db email_monitoring/monitoring.db MinipassWebSite/.env'
+        chown "$ME" MinipassWebSite/customers.db email_monitoring/monitoring.db MinipassWebSite/.env
+        # Added to what is there: a report made since the backup stays.
+        for pair in secrets:MinipassWebSite/secrets reports:email_monitoring/reports dmarc_reports:email_monitoring/dmarc_reports; do
+            [ -d "$P/${pair%%:*}" ] || continue
+            mkdir -p "${pair#*:}"; cp -a "$P/${pair%%:*}/." "${pair#*:}/"; chown -R "$ME" "${pair#*:}"
+        done' || return 1
 }
 part_start() {
     sudo -n systemctl restart minipass-web || { CHECK_WHY="sudo would not restart minipass-web"; return 1; }
@@ -1559,7 +1635,7 @@ part_check() {
     wait_page "$URL" "$EXPECT" || { CHECK_WHY="the website's page does not answer"; return 1; }
 }
 part_unput() {
-    as_root 'set -e; cd "$BASE"; for f in $DBS MinipassWebSite/.env; do rm -f "$f"; done; tar --numeric-owner -xpf "$STAGE/undo.tar"'
+    as_root 'set -e; cd "$BASE"; for f in $DBS MinipassWebSite/.env $EXTRA; do rm -rf "$f"; done; tar --numeric-owner -xpf "$STAGE/undo.tar"'
 }
 "#;
 
@@ -1595,7 +1671,10 @@ part_save() {
         for f in $PROJECT_FILES; do [ -e "$f" ] && L="$L $f"; done
         if [ -n "$L" ]; then tar -cf "$STAGE/undo.tar" $L; else head -c 1024 /dev/zero > "$STAGE/undo.tar"; fi
         [ ! -f "$HOME_DIR/.mailpass" ] || cp -p "$HOME_DIR/.mailpass" "$STAGE/undo-mailpass"
-        chown "$ME" "$STAGE/undo.tar"; [ ! -f "$STAGE/undo-mailpass" ] || chown "$ME" "$STAGE/undo-mailpass"'
+        [ ! -f "$HOME_DIR/.env" ] || cp -p "$HOME_DIR/.env" "$STAGE/undo-home-env"
+        T=$(ls tools/*-nm.conf 2>/dev/null || true)
+        [ -z "$T" ] || tar -cf "$STAGE/undo-tools.tar" $T
+        chown -R "$ME" "$STAGE"/undo*'
 }
 put_service() {
     cmp -s "$1" "$SERVICE" && return 0
@@ -1619,7 +1698,11 @@ part_put() {
         swap acme "$STAGE/new/acme.sh"
         rm -rf "$STAGE/new"
         cp "$P/mailpass" "$HOME_DIR/.mailpass"
-        chown "$ME" "$HOME_DIR/.mailpass" "$STAGE/changed"; chmod 600 "$HOME_DIR/.mailpass"' || return 1
+        chown "$ME" "$HOME_DIR/.mailpass" "$STAGE/changed"; chmod 600 "$HOME_DIR/.mailpass"
+        [ ! -f "$P/home.env" ] || cp -p "$P/home.env" "$HOME_DIR/.env"
+        if [ -d "$P/tools" ]; then mkdir -p "$BASE/tools"; cp -a "$P/tools/." "$BASE/tools/"; fi
+        # The crontab writes its logs here.
+        mkdir -p "$HOME_DIR/logs"; chown "$ME" "$HOME_DIR/logs"' || return 1
     crontab "$STAGE/payload/crontab.txt" || return 1
     put_service "$STAGE/payload/minipass-web.service" || return 1
     echo "Changed: $(tr '\n' ' ' < "$STAGE/changed")"
@@ -1675,6 +1758,9 @@ part_unput() {
         done
         rm -rf "$STAGE/old"
         if [ -f "$STAGE/undo-mailpass" ]; then cp "$STAGE/undo-mailpass" "$HOME_DIR/.mailpass"; chown "$ME" "$HOME_DIR/.mailpass"; chmod 600 "$HOME_DIR/.mailpass"; else rm -f "$HOME_DIR/.mailpass"; fi
+        if [ -f "$STAGE/undo-home-env" ]; then cp -p "$STAGE/undo-home-env" "$HOME_DIR/.env"; else rm -f "$HOME_DIR/.env"; fi
+        rm -f "$BASE"/tools/*-nm.conf
+        [ ! -f "$STAGE/undo-tools.tar" ] || tar --numeric-owner -xpf "$STAGE/undo-tools.tar" -C "$BASE"
         chown "$ME" "$STAGE/changed"' || return 1
     if [ -f "$STAGE/undo-crontab" ]; then crontab "$STAGE/undo-crontab" || return 1; else crontab -r 2>/dev/null; fi
     if [ -f "$STAGE/undo-service" ]; then put_service "$STAGE/undo-service" || return 1; fi
@@ -1780,6 +1866,33 @@ mod tests {
         assert_eq!(mail_key("var/mail/d/u/cur/"), None);
         assert_eq!(mail_key("var/mail/d/u/tmp/1.M1"), None);
         assert_eq!(mail_key("var/mail/d/u/home/cur/x"), None);
+    }
+
+    const REAL_SHAPE: &str = "User kdresdell may run the following commands on host:\n    (ALL : ALL) ALL\n    (root) NOPASSWD: /usr/bin/rsync\n";
+
+    #[test]
+    fn sudo_that_wants_a_password_does_not_count() {
+        assert!(!sudo_allows(REAL_SHAPE, "systemctl restart minipass-web"));
+        assert!(!sudo_allows(REAL_SHAPE, "systemctl daemon-reload"));
+        assert!(sudo_allows(REAL_SHAPE, "rsync --version"));
+        assert!(!sudo_allows("", "systemctl restart minipass-web"));
+    }
+
+    #[test]
+    fn sudo_rules_are_read_exactly() {
+        let one = "    (root) NOPASSWD: /usr/bin/systemctl restart minipass-web\n";
+        assert!(sudo_allows(one, "systemctl restart minipass-web"));
+        assert!(!sudo_allows(one, "systemctl restart mailserver"));
+        assert!(!sudo_allows(one, "systemctl stop minipass-web"));
+        assert!(sudo_allows("    (ALL) NOPASSWD: ALL\n", "systemctl restart minipass-web"));
+        let many = "    (root) NOPASSWD: /usr/bin/systemctl daemon-reload, /usr/bin/systemctl restart minipass-web\n";
+        assert!(sudo_allows(many, "systemctl restart minipass-web"));
+        let then_password = "    (root) NOPASSWD: /usr/bin/rsync, PASSWD: /usr/bin/systemctl restart minipass-web\n";
+        assert!(!sudo_allows(then_password, "systemctl restart minipass-web"));
+        let install = "    (root) NOPASSWD: /usr/bin/install -m 644 /home/k/mptool-undo/*/web.service /etc/web.service\n";
+        assert!(sudo_allows(install, "install -m 644 /home/k/mptool-undo/20261104-web/web.service /etc/web.service"));
+        assert!(!sudo_allows(install, "install -m 644 /home/k/other/x/web.service /etc/web.service"));
+        assert!(!sudo_allows(install, "install -m 644 /home/k/mptool-undo/a/b/web.service /etc/web.service"));
     }
 
     fn strings(list: &[&str]) -> Vec<String> {

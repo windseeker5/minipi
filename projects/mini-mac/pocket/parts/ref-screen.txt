@@ -1,0 +1,198 @@
+solid p
+facet normal 1.805e-07 0.9816 -0.1908
+outer loop
+vertex -42.710 16.924 75.868
+vertex -36.700 17.974 81.267
+vertex -36.700 17.020 76.359
+endloop
+endfacet
+facet normal 0 0.9816 -0.1908
+outer loop
+vertex -42.710 16.924 75.868
+vertex -36.700 17.020 76.359
+vertex -3.700 17.020 76.359
+endloop
+endfacet
+facet normal -1.142e-07 0.9816 -0.1908
+outer loop
+vertex -42.710 16.924 75.868
+vertex -42.710 27.533 130.447
+vertex -36.700 17.974 81.267
+endloop
+endfacet
+facet normal 0 0.9816 -0.1908
+outer loop
+vertex -42.710 27.533 130.447
+vertex -3.700 17.974 81.267
+vertex -36.700 17.974 81.267
+endloop
+endfacet
+facet normal -1 0 0
+outer loop
+vertex -42.710 16.924 75.868
+vertex -42.710 11.034 77.013
+vertex -42.710 21.643 131.592
+endloop
+endfacet
+facet normal 0 -0.1908 -0.9816
+outer loop
+vertex -42.710 16.924 75.868
+vertex 42.710 16.924 75.868
+vertex -42.710 11.034 77.013
+endloop
+endfacet
+facet normal 0 0.9816 -0.1908
+outer loop
+vertex -42.710 16.924 75.868
+vertex -3.700 17.020 76.359
+vertex 42.710 16.924 75.868
+endloop
+endfacet
+facet normal 2.892e-08 0.9816 -0.1908
+outer loop
+vertex -42.710 27.533 130.447
+vertex 42.710 16.924 75.868
+vertex -3.700 17.974 81.267
+endloop
+endfacet
+facet normal 0 -0.9816 0.1908
+outer loop
+vertex -42.710 11.034 77.013
+vertex 42.710 11.034 77.013
+vertex -42.710 21.643 131.592
+endloop
+endfacet
+facet normal -1 0 0
+outer loop
+vertex -42.710 16.924 75.868
+vertex -42.710 21.643 131.592
+vertex -42.710 27.533 130.447
+endloop
+endfacet
+facet normal 0 0.1908 0.9816
+outer loop
+vertex -42.710 27.533 130.447
+vertex -42.710 21.643 131.592
+vertex 42.710 21.643 131.592
+endloop
+endfacet
+facet normal -2.337e-08 0.9816 -0.1908
+outer loop
+vertex 42.710 16.924 75.868
+vertex -3.700 17.020 76.359
+vertex -3.700 17.974 81.267
+endloop
+endfacet
+facet normal 0 -0.1908 -0.9816
+outer loop
+vertex -42.710 11.034 77.013
+vertex 42.710 16.924 75.868
+vertex 42.710 11.034 77.013
+endloop
+endfacet
+facet normal 1 0 -0
+outer loop
+vertex 42.710 16.924 75.868
+vertex 42.710 27.533 130.447
+vertex 42.710 11.034 77.013
+endloop
+endfacet
+facet normal 0 0.9816 -0.1908
+outer loop
+vertex -42.710 27.533 130.447
+vertex 42.710 27.533 130.447
+vertex 42.710 16.924 75.868
+endloop
+endfacet
+facet normal 0 -0.9816 0.1908
+outer loop
+vertex -42.710 21.643 131.592
+vertex 42.710 11.034 77.013
+vertex 42.710 21.643 131.592
+endloop
+endfacet
+facet normal -0 0.1908 0.9816
+outer loop
+vertex -42.710 27.533 130.447
+vertex 42.710 21.643 131.592
+vertex 42.710 27.533 130.447
+endloop
+endfacet
+facet normal 1 0 0
+outer loop
+vertex 42.710 11.034 77.013
+vertex 42.710 27.533 130.447
+vertex 42.710 21.643 131.592
+endloop
+endfacet
+facet normal -1 0 0
+outer loop
+vertex -36.700 25.363 74.737
+vertex -36.700 17.974 81.267
+vertex -36.700 26.318 79.645
+endloop
+endfacet
+facet normal 0 0.9816 -0.1908
+outer loop
+vertex -36.700 25.363 74.737
+vertex -36.700 26.318 79.645
+vertex -3.700 25.363 74.737
+endloop
+endfacet
+facet normal 0 -0.1908 -0.9816
+outer loop
+vertex -36.700 25.363 74.737
+vertex -3.700 25.363 74.737
+vertex -36.700 17.020 76.359
+endloop
+endfacet
+facet normal -1 0 0
+outer loop
+vertex -36.700 25.363 74.737
+vertex -36.700 17.020 76.359
+vertex -36.700 17.974 81.267
+endloop
+endfacet
+facet normal 0 0.1908 0.9816
+outer loop
+vertex -36.700 26.318 79.645
+vertex -36.700 17.974 81.267
+vertex -3.700 17.974 81.267
+endloop
+endfacet
+facet normal 0 0.9816 -0.1908
+outer loop
+vertex -36.700 26.318 79.645
+vertex -3.700 26.318 79.645
+vertex -3.700 25.363 74.737
+endloop
+endfacet
+facet normal -0 0.1908 0.9816
+outer loop
+vertex -36.700 26.318 79.645
+vertex -3.700 17.974 81.267
+vertex -3.700 26.318 79.645
+endloop
+endfacet
+facet normal 1 0 -0
+outer loop
+vertex -3.700 25.363 74.737
+vertex -3.700 26.318 79.645
+vertex -3.700 17.020 76.359
+endloop
+endfacet
+facet normal 0 -0.1908 -0.9816
+outer loop
+vertex -3.700 25.363 74.737
+vertex -3.700 17.020 76.359
+vertex -36.700 17.020 76.359
+endloop
+endfacet
+facet normal 1 0 0
+outer loop
+vertex -3.700 26.318 79.645
+vertex -3.700 17.974 81.267
+vertex -3.700 17.020 76.359
+endloop
+endfacet
+endsolid p

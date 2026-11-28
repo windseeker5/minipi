@@ -1,0 +1,681 @@
+<title>Mini Mac</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=EB+Garamond:ital,wght@0,500;1,400&display=swap">
+<style>
+  /* Layout: intro, one big live viewer with its notes, then the real Mac next to the Mini Mac */
+  :root {
+    --bg: #eceeea;
+    --surface: #f7f8f5;
+    --stage: #e1e4de;
+    --fg: #1c211e;
+    --muted: #5a645e;
+    --line: #d1d6cf;
+    --accent: #1f6e74;
+    --pick: #c4561f;
+    --mac: #cfc2a0;
+    --mac-edge: #a99f86;
+    --display: "Chakra Petch", "Arial Narrow", system-ui, sans-serif;
+    --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #121614; --surface: #1a1f1c; --stage: #202622; --fg: #e6ebe7; --muted: #9aa49e;
+      --line: #2c342f; --accent: #5bb9c0; --pick: #f08a52; --mac: #8f8874; --mac-edge: #c9bfa4; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #121614; --surface: #1a1f1c; --stage: #202622; --fg: #e6ebe7; --muted: #9aa49e;
+    --line: #2c342f; --accent: #5bb9c0; --pick: #f08a52; --mac: #8f8874; --mac-edge: #c9bfa4; color-scheme: dark;
+  }
+
+  body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 15px; line-height: 1.5; }
+  .wrap {
+    max-width: 1280px; margin: 0 auto;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 36px 56px;
+    display: grid; gap: 34px;
+  }
+  .eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0; }
+  h1 { font-family: var(--display); font-weight: 600; font-size: clamp(30px, 4.4vw, 46px); line-height: 1.05; margin: 0; text-wrap: balance; letter-spacing: -.01em; }
+  h2.sec { font-family: var(--display); font-weight: 600; font-size: 22px; margin: 0; }
+  header { display: grid; gap: 10px; max-width: 72ch; }
+  header p { margin: 0; color: var(--muted); font-size: 16px; }
+
+  /* feature viewer */
+  .feature { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .stage { position: relative; min-height: 460px; max-width: 100%; background: radial-gradient(120% 90% at 50% 18%, var(--surface), var(--stage)); cursor: grab; }
+  .stage:active { cursor: grabbing; }
+  .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .stage .hint { position: absolute; left: 14px; bottom: 12px; font: 400 11px var(--mono); color: var(--muted); letter-spacing: .04em; pointer-events: none; }
+  .stage .fail { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--muted); }
+  .controls { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; pointer-events: none; z-index: 1; }
+  .controls > * { pointer-events: auto; }
+  .left-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  .toggle, .btn {
+    display: inline-flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; position: relative;
+    font: 500 14px var(--body); color: var(--fg); background: var(--surface); border: 1px solid var(--line);
+    border-radius: 999px; padding: 6px 14px 6px 7px;
+  }
+  .btn { padding: 6px 14px; }
+  .btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .knob { width: 34px; height: 20px; border-radius: 999px; background: var(--line); position: relative; transition: background .2s; flex: none; }
+  .knob::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--surface); transition: transform .2s; box-shadow: 0 1px 2px rgb(0 0 0 / .25); }
+  .toggle input:checked + .knob { background: var(--accent); }
+  .toggle input:checked + .knob::after { transform: translateX(14px); }
+  .toggle input:focus-visible + .knob { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .swatches { display: flex; align-items: center; gap: 7px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 5px 8px; }
+  .swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--surface); cursor: pointer; padding: 0; box-shadow: 0 0 0 1px var(--line); background: var(--c); }
+  .swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--accent); }
+  .swatch:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+  .legend { position: absolute; left: 14px; right: 14px; bottom: 34px; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); pointer-events: none; }
+  .legend[hidden] { display: none; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 10px; height: 10px; border-radius: 2px; background: var(--c); display: inline-block; }
+
+  .info { padding: 22px 24px 24px; display: grid; gap: 14px; align-content: start; min-width: 0; border-left: 1px solid var(--line); }
+  .info .num { font: 500 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0; }
+  .info h2 { font-family: var(--display); font-weight: 600; font-size: 30px; margin: 0; line-height: 1.05; }
+  .tag { justify-self: start; font: 600 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; background: var(--pick); color: #fff; padding: 3px 8px; border-radius: 5px; }
+  .info p { margin: 0; }
+  .specs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-block: 1px solid var(--line); margin: 0; }
+  .specs div { padding: 10px 0; display: grid; gap: 2px; }
+  .specs div + div { padding-left: 12px; border-left: 1px solid var(--line); }
+  .specs dt { font: 500 11px var(--mono); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+  .specs dd { margin: 0; font: 500 15px var(--mono); font-variant-numeric: tabular-nums; }
+  h3 { font: 600 15px var(--body); margin: 0; }
+  .steps { margin: 0; padding-left: 22px; display: grid; gap: 4px; font-size: 14px; }
+  .steps li::marker { font: 600 13px var(--mono); color: var(--accent); }
+  .pc { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 14px; }
+  .pc li { display: grid; grid-template-columns: 18px 1fr; gap: 6px; }
+  .pc li::before { font: 600 13px var(--mono); }
+  .pc .pro::before { content: "+"; color: var(--accent); }
+  .pc .con::before { content: "−"; color: var(--pick); }
+
+  /* real Mac vs Mini Mac */
+  .compare { display: grid; gap: 12px; }
+  .compare-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 20px; }
+  .compare-head p { margin: 0; color: var(--muted); font-size: 14px; max-width: 70ch; }
+  .compare-box { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow-x: auto; }
+  .compare-box svg { display: block; width: 100%; max-width: 860px; min-width: 620px; height: auto; margin: 0 auto; }
+  .m-body { fill: var(--mac); stroke: var(--mac-edge); stroke-width: 1; }
+  .m-dark { fill: #20262b; }
+  .m-line { stroke: var(--mac-edge); stroke-width: 1; fill: none; }
+  .m-guide { stroke: var(--accent); stroke-width: .8; stroke-dasharray: 3 3; }
+  .svg-text { fill: var(--fg); font-family: var(--body); }
+  .svg-dim { fill: var(--muted); font-family: var(--mono); }
+
+  footer { display: grid; gap: 6px; max-width: 78ch; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); padding-top: 18px; }
+  footer p { margin: 0; }
+  footer strong { color: var(--fg); font-weight: 600; }
+
+  @media (max-width: 860px) {
+    .feature { grid-template-columns: 1fr; }
+    .stage { min-height: 0; aspect-ratio: 4 / 3; }
+    .info { border-left: 0; border-top: 1px solid var(--line); }
+  }
+  @media (max-width: 420px) {
+    .specs { grid-template-columns: 1fr 1fr; }
+    .specs div:nth-child(3) { grid-column: 1 / -1; padding-left: 0; border-left: 0; border-top: 1px solid var(--line); }
+  }
+</style>
+
+<div class="wrap">
+  <header>
+    <p class="eyebrow">Mini Pi · case · round three</p>
+    <h1>The Mini Mac, now shaped like the real 1984 Macintosh</h1>
+    <p>Same proportions as the real Mac: tall, narrow and deep. The drive now sits in a drawer at the bottom, so you can swap it in seconds. Turn the model with your mouse, and press <em>Pull the drive out</em>.</p>
+  </header>
+
+  <section class="feature" id="feature">
+    <div class="stage" id="stage">
+      <div class="controls">
+        <div class="left-controls">
+          <label class="toggle" for="xray">
+            <input type="checkbox" id="xray">
+            <span class="knob" aria-hidden="true"></span>
+            See inside
+          </label>
+          <button class="btn" id="drawer-btn" type="button" aria-pressed="false">Pull the drive out</button>
+        </div>
+        <div class="swatches" role="group" aria-label="Filament color">
+          <button class="swatch" style="--c:#cfc2a0" data-color="#cfc2a0" aria-pressed="true" aria-label="Classic beige" title="Classic beige"></button>
+          <button class="swatch" style="--c:#e9e9e4" data-color="#e9e9e4" aria-pressed="false" aria-label="Matte white" title="Matte white"></button>
+          <button class="swatch" style="--c:#3b4045" data-color="#3b4045" aria-pressed="false" aria-label="Graphite" title="Graphite"></button>
+          <button class="swatch" style="--c:#d86a2c" data-color="#d86a2c" aria-pressed="false" aria-label="Orange" title="Orange"></button>
+          <button class="swatch" style="--c:#2b8fb3" data-color="#2b8fb3" aria-pressed="false" aria-label="Bondi blue" title="Bondi blue"></button>
+        </div>
+      </div>
+      <div class="legend" id="legend" hidden>
+        <span><i style="--c:#2f8a4c"></i>Pi 4</span>
+        <span><i style="--c:#4a4f57"></i>Drive</span>
+        <span><i style="--c:#17181a"></i>Drive plug (stays in the case)</span>
+        <span><i style="--c:#2c63b8"></i>Screen</span>
+        <span><i style="--c:#b3b7bc"></i>Ribbon (red = pin 1)</span>
+        <span><i style="--c:#d9a400"></i>Power</span>
+      </div>
+      <span class="hint">drag to turn · scroll to zoom</span>
+    </div>
+    <div class="info">
+      <p class="num">Round 3 · your pick</p>
+      <h2>Mini Mac</h2>
+      <span class="tag">Real Mac proportions</span>
+      <p>Like the 1984 Macintosh, the screen sits high up in a sloped frame, with a floppy-style slot below it and a narrower band at the bottom. That band is a drawer, and it holds the drive.</p>
+      <dl class="specs">
+        <div><dt>W × D × H cm</dt><dd id="f-size">–</dd></div>
+        <div><dt>Screen</dt><dd id="f-tilt">–</dd></div>
+        <div><dt>Prints in</dt><dd>4 pieces</dd></div>
+      </dl>
+      <h3>Swapping the drive</h3>
+      <ol class="steps">
+        <li>Shut the Pi down.</li>
+        <li>Pull the bottom band out by its notch. The drive unplugs by itself.</li>
+        <li>Lift out the old drive, drop the new one in, and push the drawer back.</li>
+      </ol>
+      <p style="font-size:14px;color:var(--muted)">No screws or tools. The plug stays fixed at the back of the case, so the drive plugs in again as the drawer closes.</p>
+      <ul class="pc">
+        <li class="pro">Looks like a real Mac from every side</li>
+        <li class="pro">Swap the drive in about 10 seconds</li>
+        <li class="pro">Lots of air around the Pi, so it stays quiet with no fan</li>
+        <li class="con">Bigger than last round's Mac (12.8 cm deep), because a real Mac is deep and the drive needs the drawer</li>
+        <li class="con">The drawer needs a small magnet or a click to stay shut</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="compare" aria-labelledby="cmp-title">
+    <div class="compare-head">
+      <h2 class="sec" id="cmp-title">Next to the real Mac</h2>
+      <p>Both drawn at the same height, so you can compare the shapes. The Mini Mac is a bit under half the size of the real one.</p>
+    </div>
+    <div class="compare-box" id="compare"></div>
+  </section>
+
+  <footer>
+    <p><strong>Sizes:</strong> the real Macintosh (1984) is 24.6 cm wide, 27.7 cm deep and 34.5 cm tall. The Mini Mac uses the same height-to-width ratio. It is about half a centimetre deeper than a true copy would be, which leaves room for the drive drawer.</p>
+    <p>Only the power cable comes out the back, and the network goes over Wi-Fi. Once the parts arrive we measure them, and I adjust the model before anything gets printed.</p>
+  </footer>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+// Millimetres everywhere. World: x = right, y = up, z = toward the viewer (front).
+// Side profiles use u = distance back from the front, v = height.
+const WALL = 2.4;
+const SKIN = WALL + .05;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const state = { xray: false, color: '#cfc2a0', open: false };
+
+// The case. Real 1984 Mac: 246 W × 277 D × 345 H, so H/W = 1.40.
+const W = 108, D = 128, H = 152;
+const FOOT = 14;                     // height of the narrow band at the bottom (the drawer)
+const TILT = 4, EXTRA = 7;           // the face leans back 4°, the screen 7° more inside its frame
+const R = 12;                        // thickness of the front bezel piece
+const PULL = 108;                    // how far the drawer slides out
+
+/* ---------- materials ---------- */
+const M = {
+  pcb: new THREE.MeshStandardMaterial({ color: 0x2f8a4c, roughness: .55 }),
+  pcbBlue: new THREE.MeshStandardMaterial({ color: 0x2c63b8, roughness: .55 }),
+  metal: new THREE.MeshStandardMaterial({ color: 0xc9ccd0, metalness: .9, roughness: .3 }),
+  black: new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: .5 }),
+  chip: new THREE.MeshStandardMaterial({ color: 0x26282b, roughness: .35, metalness: .2 }),
+  usb3: new THREE.MeshStandardMaterial({ color: 0x2557d6, roughness: .5 }),
+  ssd: new THREE.MeshStandardMaterial({ color: 0x4a4f57, roughness: .45, metalness: .4 }),
+  label: new THREE.MeshStandardMaterial({ color: 0xe4e6e8, roughness: .6 }),
+  cable: new THREE.MeshStandardMaterial({ color: 0x1b1c1e, roughness: .6 }),
+  ribbon: new THREE.MeshStandardMaterial({ color: 0xb3b7bc, roughness: .7, side: THREE.DoubleSide }),
+  stripe: new THREE.MeshStandardMaterial({ color: 0xc8312b, roughness: .7, side: THREE.DoubleSide }),
+  power: new THREE.MeshStandardMaterial({ color: 0xd9a400, roughness: .5 }),
+  glass: new THREE.MeshStandardMaterial({ color: 0x0a0b0c, roughness: .18, metalness: .1 }),
+  slot: new THREE.MeshStandardMaterial({ color: 0x0e0f10, roughness: .8 }),
+  led: new THREE.MeshBasicMaterial({ color: 0x46e08a }),
+};
+
+/* ---------- helpers ---------- */
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const box = (w, h, d, mat, r = 0) => new THREE.Mesh(r ? new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2, h / 2, d / 2)) : new THREE.BoxGeometry(w, h, d), mat);
+const at = (o, x, y, z) => (o.position.set(x, y, z), o);
+const cyl = (rt, rb, h, mat, seg = 28) => new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat);
+
+function toward(p, q, d) {
+  const dx = q[0] - p[0], dy = q[1] - p[1], L = Math.hypot(dx, dy), t = Math.min(d, L / 2) / L;
+  return [p[0] + dx * t, p[1] + dy * t];
+}
+function roundedShape(pts, radii) {
+  const s = new THREE.Shape(), n = pts.length;
+  pts.forEach((p, i) => {
+    const r = Array.isArray(radii) ? radii[i] : radii;
+    const a = toward(p, pts[(i - 1 + n) % n], r), b = toward(p, pts[(i + 1) % n], r);
+    i ? s.lineTo(a[0], a[1]) : s.moveTo(a[0], a[1]);
+    s.quadraticCurveTo(p[0], p[1], b[0], b[1]);
+  });
+  s.closePath();
+  return s;
+}
+function rrShape(w, h, r, cx = 0, cy = 0) {
+  const x = cx - w / 2, y = cy - h / 2;
+  return roundedShape([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], r);
+}
+function extrude(shape, depth, bev = 2.5, curve = 14) {
+  return new THREE.ExtrudeGeometry(shape, { depth: depth - 2 * bev, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelOffset: -bev, bevelSegments: 4, curveSegments: curve });
+}
+
+// Profile frame for a case of depth D (front at u = 0).
+const F = { at: (u, v, x = 0) => V(x, v, D / 2 - u) };
+
+// A point and orientation on a profile face: local +z = outward, local +y = up the face.
+function onFace(P1, P2, frac, x = 0, lift = .05, out = 1) {
+  const du = P2[0] - P1[0], dv = P2[1] - P1[1], L = Math.hypot(du, dv);
+  const nu = out * -dv / L, nv = out * du / L;
+  const u = P1[0] + du * frac + nu * lift, v = P1[1] + dv * frac + nv * lift;
+  const z = V(0, nv, -nu), y = V(0, dv / L, -du / L);
+  if (y.y < 0 || (Math.abs(y.y) < 1e-6 && y.z > 0)) y.negate();
+  const xa = new THREE.Vector3().crossVectors(y, z);
+  const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(xa, y, z));
+  return { pos: F.at(u, v, x), q };
+}
+const mount = (o, f) => (o.position.copy(f.pos), o.quaternion.copy(f.q), o);
+
+/* ---------- the parts ---------- */
+// Screen glass with the module behind it. Origin on the glass, facing +z. Pin header at the bottom.
+function screenAssembly(k) {
+  const g = new THREE.Group();
+  g.add(at(box(84, 58, .4, M.slot), 0, 0, -.25));
+  g.add(at(box(81, 55, .6, M.glass, .25), 0, 0, .1));
+  const lit = new THREE.Mesh(new THREE.PlaneGeometry(73.4, 49), new THREE.MeshBasicMaterial({ map: k.tex, toneMapped: false }));
+  lit.position.z = .45; g.add(lit);
+  const inside = new THREE.Group();
+  inside.add(at(box(85.4, 55.8, 5, M.black), 0, 0, -SKIN - 2.5));
+  inside.add(at(box(85.4, 55.8, 1.6, M.pcbBlue), 0, 0, -SKIN - 5.8));
+  inside.add(at(box(51, 5, 8.5, M.black), 0, -24.5, -SKIN - 6.6 - 4.25));
+  inside.add(at(box(56, 9, 6, M.black, 1), 0, -24.5, -SKIN - 15.1 - 3));
+  g.add(inside); k.insides.push(inside);
+  g.userData.hdr = V(0, -24.5, -SKIN - 21);
+  g.userData.hdrOut = V(0, -24.5, -SKIN - 30);
+  return g;
+}
+
+// Pi 4. Origin = middle of the board's underside.
+// GPIO header along the -z edge, USB + Ethernet on +x, USB-C power on the +z edge.
+function makePi() {
+  const g = new THREE.Group();
+  g.add(at(box(85, 1.6, 56, M.pcb, .6), 0, .8, 0));
+  g.add(at(box(51, 8.5, 5, M.black), -10, 1.6 + 4.25, -24.5));
+  g.add(at(box(15, 1.4, 15, M.metal), -15, 2.3, -2));
+  g.add(at(box(10, 1.2, 15, M.chip), 2, 2.2, -2));
+  g.add(at(box(21.5, 13.5, 16, M.metal), 34.75, 1.6 + 6.75, -17.75));
+  g.add(at(box(17.5, 15.6, 13.1, M.metal), 36.75, 1.6 + 7.8, 1));
+  g.add(at(box(.6, 5, 11, M.usb3), 45.6, 1.6 + 8.5, 1));
+  g.add(at(box(17.5, 15.6, 13.1, M.metal), 36.75, 1.6 + 7.8, 19));
+  g.add(at(box(9, 3.2, 7.5, M.metal, .8), -31.3, 1.6 + 1.6, 25.5));
+  g.add(at(box(6.5, 3, 7.5, M.metal), -16.5, 1.6 + 1.5, 25.5));
+  g.add(at(box(6.5, 3, 7.5, M.metal), -3, 1.6 + 1.5, 25.5));
+  g.add(at(box(6, 6, 7, M.black), 11.5, 1.6 + 3, 24.5));
+  [[-39, -24.5], [19, -24.5], [-39, 24.5], [19, 24.5]].forEach(([x, z]) => g.add(at(cyl(2.6, 2.6, 3, M.metal, 12), x, -1.5, z)));
+  Object.assign(g.userData, {
+    gpio: V(-10, 1.6 + 8.5, -24.5), gpioOut: V(-10, 22, -24.5),
+    usb: V(45.5, 1.6 + 8, 1), usbOut: V(56, 1.6 + 8, 1),
+    pwr: V(-31.3, 3.2, 29), pwrOut: V(-31.3, 3.2, 40),
+  });
+  return g;
+}
+
+// Flat cable that turns from one width direction to another along its path.
+function ribbon(points, width, dirA, dirB) {
+  const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal');
+  const turn = new THREE.Quaternion().setFromUnitVectors(dirA, dirB), q = new THREE.Quaternion();
+  const N = 90, mk = (x0, x1, mat) => {
+    const pos = [], idx = [];
+    for (let i = 0; i <= N; i++) {
+      const t = i / N, p = curve.getPoint(t);
+      q.identity().slerp(turn, t * t * (3 - 2 * t));
+      const d = dirA.clone().applyQuaternion(q);
+      pos.push(p.x + d.x * x0, p.y + d.y * x0, p.z + d.z * x0, p.x + d.x * x1, p.y + d.y * x1, p.z + d.z * x1);
+      if (i < N) { const a = 2 * i; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setIndex(idx); geo.computeVertexNormals();
+    return new THREE.Mesh(geo, mat);
+  };
+  const g = new THREE.Group();
+  g.add(mk(-width / 2, -width / 2 + 2.5, M.stripe), mk(-width / 2 + 2.5, width / 2, M.ribbon));
+  return g;
+}
+const tube = (points, r = 2, mat = M.cable) =>
+  new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points, false, 'centripetal'), 96, r, 10), mat);
+
+// USB-C panel socket: outside plate + the right-angle extension inside.
+function powerSocket(k) {
+  const g = new THREE.Group();
+  g.add(at(box(16, 10, 1.2, M.black, .5), 0, 0, .3));
+  g.add(at(box(9, 3.4, 1, M.slot, 1.2), 0, 0, .9));
+  const inside = new THREE.Group();
+  inside.add(at(box(12, 8, 14, M.power, 1), 0, 0, -WALL - 7));
+  g.add(inside); k.insides.push(inside);
+  g.userData.start = V(0, 0, -WALL - 14);
+  g.userData.startOut = V(0, 0, -WALL - 24);
+  return g;
+}
+
+// The sloped frame around the screen, from the hole in the bezel down to the tilted glass.
+function bezelFunnel(ow, oh, zOut, iw, ih, yc, depth, e) {
+  const O = (sx, sy) => V(sx * ow / 2, yc + sy * oh / 2, zOut);
+  const I = (sx, sy) => { const y = sy * ih / 2; return V(sx * iw / 2, yc + y * Math.cos(e), -depth - y * Math.sin(e)); };
+  const pos = [], aim = V(0, yc, 60);
+  const quad = (a, b, c, d) => {
+    const n = new THREE.Vector3().crossVectors(b.clone().sub(a), c.clone().sub(a));
+    if (n.dot(aim.clone().sub(a)) < 0) [b, d] = [d, b];
+    [a, b, c, a, c, d].forEach(p => pos.push(p.x, p.y, p.z));
+  };
+  quad(O(-1, 1), O(1, 1), I(1, 1), I(-1, 1));
+  quad(O(1, -1), O(-1, -1), I(-1, -1), I(1, -1));
+  quad(O(-1, -1), O(-1, 1), I(-1, 1), I(-1, -1));
+  quad(O(1, 1), O(1, -1), I(1, -1), I(1, 1));
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.computeVertexNormals();
+  return new THREE.Mesh(geo);
+}
+
+/* ---------- textures ---------- */
+function screenTexture() {
+  const c = document.createElement('canvas'); c.width = 960; c.height = 640;
+  const g = c.getContext('2d'), sans = '"IBM Plex Sans", Arial, sans-serif';
+  g.fillStyle = '#0b0f12'; g.fillRect(0, 0, 960, 640);
+  g.fillStyle = '#fff'; g.font = `700 42px ${sans}`; g.fillText('minipass', 40, 72);
+  g.fillStyle = '#8c99a1'; g.font = `400 30px ${sans}`; g.textAlign = 'right'; g.fillText('Sat 14:32', 920, 70);
+  g.fillStyle = '#1f2b33'; g.fillRect(40, 100, 880, 2);
+  g.font = `500 24px ${sans}`; g.fillStyle = '#8c99a1';
+  g.textAlign = 'left'; g.fillText('customers', 40, 146);
+  g.textAlign = 'right'; g.fillText('files', 600, 146); g.fillText('size', 760, 146); g.fillText('login', 920, 146);
+  [['tennis-club', '1 284', '2.1 GB', '184 ms'], ['yoga-studio', '602', '880 MB', '201 ms'], ['swim-school', '2 310', '3.4 GB', '176 ms'], ['climbing-gym', '947', '1.2 GB', '193 ms'], ['karate-dojo', '415', '540 MB', '188 ms']].forEach((r, i) => {
+    const y = 206 + i * 62;
+    g.fillStyle = '#3ecf6e'; g.beginPath(); g.arc(52, y - 10, 9, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#e8eef1'; g.font = `500 32px ${sans}`; g.textAlign = 'left'; g.fillText(r[0], 76, y);
+    g.fillStyle = '#b7c2c8'; g.font = `400 30px ${sans}`; g.textAlign = 'right';
+    g.fillText(r[1], 600, y); g.fillText(r[2], 760, y); g.fillText(r[3], 920, y);
+  });
+  g.fillStyle = '#1f2b33'; g.fillRect(40, 532, 880, 2);
+  g.fillStyle = '#8c99a1'; g.font = `400 28px ${sans}`; g.textAlign = 'left'; g.fillText('drive 1.4 TB of 1.8 TB', 40, 588);
+  g.textAlign = 'right'; g.fillText('backup 03:00 ok', 920, 588);
+  g.fillStyle = '#1f2b33'; g.fillRect(40, 606, 880, 8);
+  g.fillStyle = '#3ecf6e'; g.fillRect(40, 606, 880 * .78, 8);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+// The badge: a rainbow raspberry and "Mini Pi", where the Mac had its apple and "Macintosh".
+function badgeTexture() {
+  const c = document.createElement('canvas'); c.width = 720; c.height = 180;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(255,255,255,.22)'; g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = 4;
+  g.beginPath(); g.roundRect(8, 8, 164, 164, 20); g.fill(); g.stroke();
+  g.fillStyle = '#5ebd3e';
+  [[-.6, 70], [.6, 110]].forEach(([a, x]) => { g.save(); g.translate(x, 42); g.rotate(a); g.beginPath(); g.ellipse(0, 0, 22, 9, 0, 0, Math.PI * 2); g.fill(); g.restore(); });
+  g.save(); g.beginPath();
+  [[62, 70], [90, 70], [118, 70], [48, 96], [76, 96], [104, 96], [132, 96], [62, 122], [90, 122], [118, 122], [76, 146], [104, 146]]
+    .forEach(([x, y]) => { g.moveTo(x + 16, y); g.arc(x, y, 16, 0, Math.PI * 2); });
+  g.clip();
+  ['#5ebd3e', '#ffb900', '#f78200', '#e23838', '#973999', '#009cdf'].forEach((col, i) => { g.fillStyle = col; g.fillRect(20, 52 + i * 19.5, 140, 20); });
+  g.restore();
+  g.fillStyle = '#6f6857'; g.font = '500 70px "EB Garamond", Georgia, serif'; g.textBaseline = 'middle';
+  g.fillText('Mini Pi', 200, 96);
+  g.font = 'italic 400 36px "EB Garamond", Georgia, serif'; g.fillText('by Ken', 420, 100);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+
+/* ---------- the Mini Mac ---------- */
+function buildMac(k) {
+  const T = TILT * Math.PI / 180, E = EXTRA * Math.PI / 180, tanT = Math.tan(T), cosT = Math.cos(T);
+  const along = v => (v - FOOT) / cosT;                  // height → distance up the face
+  const P1 = [0, FOOT], P2 = [(H - FOOT) * tanT, H];     // the front face line
+
+  // Body: everything behind the bezel. Flat top, sloped corner at the back like the real Mac.
+  const bo = (R - 1) / cosT, topFront = bo + (H - FOOT) * tanT;
+  const body = new THREE.Mesh(extrude(roundedShape([[bo, FOOT], [D, FOOT], [D, H - 22], [D - 16, H], [topFront, H]], [1, 4, 8, 8, 1]), W, 3));
+  body.rotation.y = Math.PI / 2; body.position.set(-(W - 6) / 2, 0, D / 2);
+  k.shell(body);
+
+  // Front bezel: a separate printed piece with the screen hole, leaning back 4°.
+  const face = mount(new THREE.Group(), onFace(P1, P2, 0, 0, 0));
+  k.root.add(face);
+  const L = (H - FOOT) / cosT, yc = along(105), depth = 8;
+  const plate = rrShape(W, L, 5, 0, L / 2);
+  plate.holes.push(rrShape(90, 72, 6, 0, yc));
+  const pg = extrude(plate, R, 1.2, 16); pg.translate(0, 0, -(R - 1.2));
+  k.shell(new THREE.Mesh(pg), face);
+  k.shell(bezelFunnel(90.6, 72.6, -1.2, 84, 58, yc, depth, E), face);
+  const scr = screenAssembly(k); scr.position.set(0, yc, -depth); scr.rotation.x = -E; face.add(scr);
+
+  // Floppy-style slot and the badge
+  const ys = along(43);
+  k.shell(at(box(56, 9, .8, null, .4), 20, ys, 0), face);
+  face.add(at(box(34, 2.4, 1.4, M.slot, .6), 15, ys, .2));
+  face.add(at(box(9, 5.6, 1.4, M.slot, 1), 38.5, ys + .3, .2));
+  const dot = cyl(.8, .8, 1.4, M.slot, 10); dot.rotation.x = Math.PI / 2; dot.position.set(46, ys - 1.4, .2); face.add(dot);
+  const badge = new THREE.Mesh(new THREE.PlaneGeometry(34, 8.5), new THREE.MeshStandardMaterial({ map: badgeTexture(), transparent: true, roughness: .6 }));
+  face.add(at(badge, -30, along(29), .15));
+
+  // Narrow band at the bottom; its front is the drawer.
+  k.shell(at(box(W - 6, FOOT + 1, D - 6.4, null, 3), 0, (FOOT + 1) / 2, D / 2 - (6.4 + (D - 6.4) / 2)));
+  k.root.add(at(new THREE.Mesh(new THREE.PlaneGeometry(101, 12.6), M.slot), 0, 7, D / 2 - 6.3));
+  const drawer = new THREE.Group(); k.root.add(drawer);
+  k.shell(at(box(100, 11.6, 2.4, null, .8), 0, 7, D / 2 - 5.2), drawer);
+  drawer.add(at(box(16, 4.4, 1, M.slot, .8), 34, 7, D / 2 - 4));
+  const led = cyl(1.3, 1.3, 1, M.led, 16); led.rotation.x = Math.PI / 2; led.position.set(-38, 7, D / 2 - 4); drawer.add(led);
+  k.shell(at(box(74, 1.2, 102, null), 0, 3, D / 2 - 57.4), drawer);
+  [-1, 1].forEach(s => k.shell(at(box(1.2, 6, 102, null), s * 37.6, 5.4, D / 2 - 57.4), drawer));
+  drawer.add(at(box(69.85, 7, 100, M.ssd, .8), 0, 7.1, D / 2 - 57));
+  drawer.add(at(box(48, .3, 36, M.label, .1), 0, 10.7, D / 2 - 48));
+  k.drawer = drawer;
+
+  // The drive plug stays at the back of the bay, held in a printed cradle.
+  k.inside.add(at(box(40, 9, 15, M.black, 1.5), -8, 8.1, D / 2 - 114.5));
+
+  // Pi lying flat on the floor above the drawer, USB ports toward the back.
+  const pi = makePi(); pi.rotation.y = Math.PI / 2; pi.position.copy(F.at(58, FOOT + WALL + 3, -10)); k.inside.add(pi);
+
+  // Back: power socket low, air slots higher up, handle groove on top, slots low on each side.
+  const backA = [D, FOOT], backB = [D, H - 22];
+  const sock = mount(powerSocket(k), onFace(backA, backB, .09, 30, .05, -1)); k.root.add(sock);
+  [.55, .62, .69, .76, .83].forEach(f => k.root.add(mount(box(64, 3, 1.4, M.slot, .6), onFace(backA, backB, f, 0, 0, -1))));
+  k.root.add(mount(box(72, 7, 3, M.slot, 2), onFace([D - 16, H], [topFront, H], .16, 0, 0, -1)));
+  [-1, 1].forEach(s => { for (let i = 0; i < 5; i++) k.root.add(at(box(1.2, 2, 34, M.slot, .5), s * (W / 2 - .3), 22 + i * 4.4, D / 2 - (D - 26))); });
+
+  // Cables
+  k.root.updateMatrixWorld(true);
+  const w = (o, key) => o.localToWorld(o.userData[key].clone());
+  k.inside.add(ribbon([w(scr, 'hdr'), w(scr, 'hdrOut'), F.at(54, 60, -24), w(pi, 'gpioOut'), w(pi, 'gpio')], 50, V(1, 0, 0), V(0, 0, -1)));
+  k.inside.add(tube([F.at(122, 8.1, -8), F.at(124.5, 13, -8), F.at(123, 24, -9), w(pi, 'usbOut'), w(pi, 'usb')], 2));
+  k.inside.add(tube([w(sock, 'start'), w(sock, 'startOut'), F.at(98, 24, 42), F.at(40, 24, 42), w(pi, 'pwrOut'), w(pi, 'pwr')], 1.8, M.power));
+
+  return TILT + EXTRA;
+}
+
+/* ---------- real Mac vs Mini Mac drawing ---------- */
+function drawCompare() {
+  const SH = 150, base = 206;
+  const front = (x, w, h) => {
+    const s = SH / h, fw = w * s, foot = SH * FOOT / H;
+    const rw = fw * 90 / W, rh = SH * 72 / H, ry = base - SH + SH * 12 / H;
+    return `<g transform="translate(${x} 0)">
+      <rect class="m-body" x="${fw * .03}" y="${base - foot}" width="${fw * .94}" height="${foot}" rx="2"/>
+      <rect class="m-body" x="0" y="${base - SH}" width="${fw}" height="${SH - foot}" rx="3"/>
+      <rect class="m-dark" x="${(fw - rw) / 2}" y="${ry}" width="${rw}" height="${rh}" rx="4"/>
+      <rect class="m-dark" x="${fw * .52}" y="${base - SH * 43 / H}" width="${fw * .38}" height="2"/>
+    </g>`;
+  };
+  const side = (x, d, h) => {
+    const s = SH / h, sd = d * s, foot = SH * FOOT / H, lean = (SH - foot) * Math.tan(TILT * Math.PI / 180);
+    const p = [[0, base - foot], [lean, base - SH], [sd - sd * 16 / D, base - SH], [sd, base - SH + SH * 22 / H], [sd, base - foot]];
+    return `<g transform="translate(${x} 0)">
+      <rect class="m-body" x="${sd * .04}" y="${base - foot}" width="${sd * .96}" height="${foot}" rx="2"/>
+      <path class="m-body" d="M${p.map(q => q.join(' ')).join('L')}Z"/>
+    </g>`;
+  };
+  const group = (x, title, sub, w, d, h) => {
+    const s = SH / h;
+    return `${front(x, w, h)}${side(x + w * s + 26, d, h)}
+      <text class="svg-text" x="${x}" y="18" font-size="13" font-weight="600">${title}</text>
+      <text class="svg-dim" x="${x}" y="34" font-size="11">${sub}</text>
+      <text class="svg-dim" x="${x}" y="${base + 18}" font-size="10">front</text>
+      <text class="svg-dim" x="${x + w * s + 26}" y="${base + 18}" font-size="10">side</text>`;
+  };
+  document.getElementById('compare').innerHTML = `
+    <svg viewBox="0 0 640 236" role="img" aria-label="Front and side outlines of the 1984 Macintosh and of the Mini Mac, drawn at the same height">
+      <line class="m-guide" x1="10" x2="630" y1="${base - SH}" y2="${base - SH}"/>
+      <line class="m-guide" x1="10" x2="630" y1="${base}" y2="${base}"/>
+      ${group(24, 'Macintosh, 1984', '24.6 × 27.7 × 34.5 cm', 246, 277, 345)}
+      ${group(340, 'Mini Mac', '10.8 × 12.8 × 15.2 cm', W, D, H)}
+    </svg>`;
+}
+drawCompare();
+
+/* ---------- renderer, scene, camera ---------- */
+const stage = document.getElementById('stage');
+const canvas = document.createElement('canvas');
+canvas.setAttribute('aria-label', 'Rotatable 3D model of the Mini Mac case');
+stage.prepend(canvas);
+
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+} catch (e) {
+  canvas.remove();
+  stage.insertAdjacentHTML('beforeend', '<div class="fail">This browser cannot show 3D models. Try Chrome or Firefox on a computer.</div>');
+}
+
+if (renderer) {
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+  const scene = new THREE.Scene();
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(renderer), .04).texture;
+  scene.environmentIntensity = .7;
+  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+  sun.position.set(-170, 280, 210); sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -200, right: 200, top: 200, bottom: -200, near: 10, far: 900 });
+  sun.shadow.radius = 6; sun.shadow.bias = -.0004;
+  scene.add(sun);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), new THREE.ShadowMaterial({ opacity: .16 }));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+
+  await document.fonts.ready;
+  const shellMat = new THREE.MeshStandardMaterial({ color: state.color, roughness: .62 });
+  const edgeMat = new THREE.LineBasicMaterial({ color: 0x5bb9c0, transparent: true, opacity: .55 });
+
+  const root = new THREE.Group(), inside = new THREE.Group();
+  root.add(inside);
+  const k = { tex: screenTexture(), root, inside, shells: [], insides: [inside] };
+  k.shell = (mesh, parent = root) => { mesh.material = shellMat; k.shells.push(mesh); parent.add(mesh); return mesh; };
+  const tilt = buildMac(k);
+  k.shells.forEach(s => {
+    s.castShadow = true;
+    const e = new THREE.LineSegments(new THREE.EdgesGeometry(s.geometry, 28), edgeMat);
+    e.visible = false; s.add(e); s.userData.edges = e;
+  });
+  root.traverse(o => { if (o.isMesh && !k.shells.includes(o)) o.castShadow = true; });
+  scene.add(root);
+  root.updateMatrixWorld(true);
+  const bb = new THREE.Box3(); k.shells.forEach(s => bb.expandByObject(s));
+  const size = bb.getSize(V()), center = bb.getCenter(V()), radius = size.length() / 2;
+
+  const cm = n => (n / 10).toFixed(1).replace('.0', '');
+  document.getElementById('f-size').textContent = `${cm(size.x)} × ${cm(size.z)} × ${cm(size.y)}`;
+  document.getElementById('f-tilt').textContent = `${tilt}° back`;
+
+  const camera = new THREE.PerspectiveCamera(28, 4 / 3, 1, 6000);
+  const controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = true; controls.enablePan = false;
+  controls.maxPolarAngle = THREE.MathUtils.degToRad(88);
+  controls.autoRotateSpeed = .7;
+  let camGoal = null;
+  controls.addEventListener('start', () => { controls.autoRotate = false; camGoal = null; });
+
+  const target = V(center.x, center.y * .9, center.z + 10);
+  const camAt = (dist, polar, az) => target.clone().add(new THREE.Vector3().setFromSphericalCoords(dist, THREE.MathUtils.degToRad(polar), THREE.MathUtils.degToRad(az)));
+  const fitDist = () => radius / Math.sin(THREE.MathUtils.degToRad(14)) / Math.min(1, camera.aspect * .95);
+
+  const resize = () => {
+    const w = stage.clientWidth, h = stage.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  };
+  new ResizeObserver(resize).observe(stage); resize();
+
+  const dist = fitDist();
+  camera.position.copy(camAt(dist, 68, 34));
+  controls.target.copy(target);
+  controls.minDistance = dist * .35; controls.maxDistance = dist * 1.8;
+  controls.autoRotate = !reduceMotion;
+  controls.update();
+
+  function applyLook() {
+    shellMat.color.set(state.color);
+    shellMat.transparent = state.xray; shellMat.opacity = state.xray ? .13 : 1; shellMat.depthWrite = !state.xray;
+    shellMat.needsUpdate = true;
+    k.shells.forEach(s => { s.userData.edges.visible = state.xray; s.castShadow = !state.xray; });
+    k.insides.forEach(g => { g.visible = state.xray; });
+  }
+
+  document.getElementById('xray').addEventListener('change', e => {
+    state.xray = e.target.checked;
+    document.getElementById('legend').hidden = !state.xray;
+    applyLook();
+  });
+  document.querySelectorAll('.swatch').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('.swatch').forEach(o => o.setAttribute('aria-pressed', String(o === b)));
+    state.color = b.dataset.color;
+    applyLook();
+  }));
+  const drawerBtn = document.getElementById('drawer-btn');
+  drawerBtn.addEventListener('click', () => {
+    state.open = !state.open;
+    drawerBtn.setAttribute('aria-pressed', String(state.open));
+    drawerBtn.textContent = state.open ? 'Push it back in' : 'Pull the drive out';
+    controls.autoRotate = false;
+    if (state.open) camGoal = camAt(fitDist() * 1.55, 64, 30);
+  });
+
+  applyLook();
+
+  let open = 0, visible = true;
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; }).observe(stage);
+  (function loop() {
+    if (visible) {
+      const want = state.open ? 1 : 0;
+      open += reduceMotion ? want - open : (want - open) * .09;
+      k.drawer.position.z = open * PULL;
+      if (camGoal) {
+        camera.position.lerp(camGoal, reduceMotion ? 1 : .07);
+        if (camera.position.distanceTo(camGoal) < 1) camGoal = null;
+      }
+      controls.update(); renderer.render(scene, camera);
+    }
+    requestAnimationFrame(loop);
+  })();
+}
+</script>
